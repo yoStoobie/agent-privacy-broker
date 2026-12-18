@@ -4,7 +4,7 @@
 
 Status: design-stage, experimental; no implementation, audit, or production-security claim yet. Do not enter real credentials or personal data into prototypes.
 
-Agent Privacy Broker is proposed as a standalone, local-first desktop application for Windows, Linux and macOS. AI clients request a constrained operation against an opaque reference; the broker checks policy, obtains user approval and executes the operation through a trusted adapter. The model receives an outcome, not the underlying value. Planned local document ingestion extracts candidate private fields from PDFs, images, Markdown, text and DOCX for owner review and encrypted vault storage; no raw documents enter model context.
+Agent Privacy Broker is proposed as a standalone, local-first desktop application for Windows, Linux and macOS. AI clients request a constrained operation against an opaque reference; the broker checks policy, obtains user approval and executes the operation through a trusted adapter. The model receives an outcome, not the underlying value. The design now requires cryptographic agility, post-quantum hybrid key-establishment testing, and a managed encrypted folder vault with native Windows File Explorer, macOS Finder and Linux file-manager integration (optional unlocked native mount after review). These are planned features, not implemented assurances. Planned local document ingestion extracts candidate private fields from PDFs, images, Markdown, text and DOCX for owner review and encrypted vault storage; no raw documents enter model context.
 
 ## Start here
 
