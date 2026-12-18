@@ -1,0 +1,39 @@
+{
+  "request": [
+    { "protocol_version": "1", "method": "discover_capabilities" },
+    {
+      "protocol_version": "1", "method": "request_operation",
+      "operation_id": "fixture.tax-id.submit", "reference_id": "ref_demo_1", "target_id": "fixture.local",
+      "purpose": "Fill fictional taxpayer ID", "idempotency_key": "demo-001"
+    },
+    {
+      "protocol_version": "1", "method": "request_operation",
+      "operation_id": "fixture.api.check", "reference_id": "ref_demo_2", "target_id": "fixture.api",
+      "purpose": "Check fictional API marker", "idempotency_key": "demo-002"
+    },
+    { "protocol_version": "1", "method": "get_operation_status", "request_id": "req_01" },
+    { "protocol_version": "1", "method": "cancel_operation", "request_id": "req_02" }
+  ],
+  "capabilities": [
+    { "protocol_version": "1", "capabilities": [] },
+    {
+      "protocol_version": "1",
+      "capabilities": [
+        { "operation_id": "fixture.tax-id.submit", "reference_id": "ref_demo_1", "target_id": "fixture.local" },
+        { "operation_id": "fixture.api.check", "reference_id": "ref_demo_2", "target_id": "fixture.api" }
+      ]
+    }
+  ],
+  "status": [
+    { "protocol_version": "1", "request_id": "req_01", "state": "pending" },
+    { "protocol_version": "1", "request_id": "req_01", "state": "approved" },
+    { "protocol_version": "1", "request_id": "req_01", "state": "executing" },
+    { "protocol_version": "1", "request_id": "req_01", "state": "succeeded", "receipt_id": "audit_01", "reason": "OK" },
+    { "protocol_version": "1", "request_id": "req_02", "state": "cancelled", "receipt_id": "audit_02", "reason": "CANCELLED" },
+    { "protocol_version": "1", "request_id": "req_03", "state": "denied", "receipt_id": "audit_03", "reason": "DENIED" },
+    { "protocol_version": "1", "request_id": "req_04", "state": "failed", "receipt_id": "audit_04", "reason": "FAILED" },
+    { "protocol_version": "1", "request_id": "req_05", "state": "expired", "receipt_id": "audit_05", "reason": "EXPIRED" },
+    { "protocol_version": "1", "request_id": "req_06", "state": "revoked", "receipt_id": "audit_06", "reason": "REVOKED" },
+    { "protocol_version": "1", "request_id": "req_07", "state": "unknown", "receipt_id": "audit_07", "reason": "UNKNOWN" }
+  ]
+}
