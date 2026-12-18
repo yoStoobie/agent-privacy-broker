@@ -33,11 +33,12 @@ Use a monorepo, Rust cargo workspace and pnpm for UI. Pin stable toolchains foll
 | M2 pairing/policy/MCP | 2 weeks | End-to-end approval and status-only synthetic mock operation; race/replay tests |
 | M3 managed browser | 2–3 weeks | Controlled demo fixture fill-and-submit, target binding, no agent browser access, leakage tests |
 | M4 API adapter | 1–2 weeks | Fixed operation fixture, credential injection, typed receipt, SSRF and echo tests |
+| M4A document ingestion & OCR | 2–4 weeks | Local synthetic file imports, candidate review, encrypted promotion and security tests |
 | M5 preview distribution | 2 weeks | 3 OS smoke tests, test-only packages, public demo, docs and known limitations |
 | M6 beta hardening | 4–8+ weeks | Backup/recovery, vetted external adapters, isolation validation, signed builds, review |
 | M7 real-data release | TBD | Independent assessment, remediation, incident drills, maintainer sign-off |
 
-Preview ~10–12 weeks, subject to platform and reviewer availability. Parallelizable UI/testing work can reduce elapsed time but not security gates. Independent review and signing arrangements may extend beta.
+Preview ~12–16 weeks, subject to platform and reviewer availability. Parallelizable UI/testing work can reduce elapsed time but not security gates. Independent review and signing arrangements may extend beta.
 
 ### M0 — Foundation
 - M0.1 Ratify project name, license, repo ownership, governance; create public main branch with README, SECURITY, AGENTS, docs; use issue templates with no-secret warning.
@@ -72,6 +73,10 @@ Preview ~10–12 weeks, subject to platform and reviewer availability. Paralleli
 - M4.2 Internal credential injection; response mapped to status, not model-visible data; timeouts and unknown result handling.
 - M4.3 Tests: URL parsing, private address, rebinding behavior through controlled resolver, malicious response, auth header echo, duplicate side effect. Network test only on fixtures.
 - Exit: FR-010/011, no raw-response return.
+
+### M4A — Local document ingestion and OCR
+- Implement the five sequential tickets and requirements FR-025–031 in [DOCUMENT-INGESTION.md](DOCUMENT-INGESTION.md). Owner-only local PDF (native text/raster OCR), images, MD/TXT and DOCX import with reviewed candidates; no document reads via MCP.
+- Exit: verified native cross-platform synthetic tests, parser limits/sandbox, no network or plaintext leakage, provenance, lock/cancel and owner-confirmed vault promotion. Do not begin M5 until this gate passes. Real data remains unsupported.
 
 ### M5 — Preview packaging and community demo
 - M5.1 OS artifacts Windows MSI/NSIS, macOS DMG, Linux deb/AppImage with documented preview signing status. Do not distribute unsigned binaries as production.
