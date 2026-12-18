@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["protocol_version", "request_id", "state"],
+  "properties": {
+    "protocol_version": { "const": "1" },
+    "request_id": { "type": "string", "pattern": "^req_[a-f0-9]{2,32}$", "not": { "pattern": "[^a-z0-9_]" } },
+    "state": { "type": "string" },
+    "reason": { "type": "string" },
+    "receipt_id": { "type": "string", "pattern": "^audit_[a-f0-9]{2,32}$", "not": { "pattern": "[^a-z0-9_]" } }
+  },
+  "additionalProperties": false,
+  "oneOf": [
+    {
+      "properties": { "state": { "enum": ["pending", "approved", "executing"] } },
+      "maxProperties": 3
+    },
+    {
+      "required": ["reason", "receipt_id"],
+      "oneOf": [
+        { "properties": { "state": { "const": "succeeded" }, "reason": { "const": "OK" } } },
+        { "properties": { "state": { "const": "denied" }, "reason": { "enum": ["DENIED", "LOCKED", "UNAUTHORIZED", "VALIDATION_FAILED"] } } },
+        { "properties": { "state": { "const": "expired" }, "reason": { "const": "EXPIRED" } } },
+        { "properties": { "state": { "const": "cancelled" }, "reason": { "const": "CANCELLED" } } },
+        { "properties": { "state": { "const": "revoked" }, "reason": { "const": "REVOKED" } } },
+        { "properties": { "state": { "const": "failed" }, "reason": { "enum": ["FAILED", "TARGET_CHANGED", "ADAPTER_UNAVAILABLE"] } } },
+        { "properties": { "state": { "const": "unknown" }, "reason": { "const": "UNKNOWN" } } }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,1 @@
+APB-3 · Defined a synthetic v1 contract for discovery, operation requests, polling and cancellation. Closed messages and fixed receipt reasons limit accidental disclosure. Client authentication and execution remain future work.

@@ -79,21 +79,18 @@ Cancellation/revoke stops not-yet-started work; in-flight stop best effort with 
 
 ## 7. MCP contract examples
 
-request_operation inputs only: protocol_version, operation_id, reference_id, target_id, session_handle (only if broker supplied and needed), purpose (short untrusted), idempotency_key. Strict enum/length validations; reject extra fields, URLs, arbitrary selectors, raw headers, data values. The target is registered by owner or signed adapter, not formed from agent URL. Return request_id, state, reason enum. Poll only same authenticated client; no approval token returned. Example:
+The [v1 examples](../schemas/v1/examples.json) describe synthetic messages before transport framing. Every [request](../schemas/v1/request.schema.json) includes `protocol_version` equal to the string `1` and a `method`. M0 provides no MCP server, pairing, execution or approval tool.
 
-```json
-{"operation_id":"fixture.tax-id.submit","reference_id":"ref_demo_1","target_id":"fixture.local","purpose":"Fill fictional taxpayer ID","idempotency_key":"demo-001"}
-```
+| Method | Other input | Output |
+|---|---|---|
+| `discover_capabilities` | None | [Capabilities](../schemas/v1/capabilities.schema.json) scoped to an authenticated client, empty by default |
+| `request_operation` | Registered operation, reference, target, fixed untrusted purpose and bounded idempotency key | [Operation status](../schemas/v1/status.schema.json) |
+| `get_operation_status` | Request ID | Status for the same authenticated client |
+| `cancel_operation` | Request ID | Current status, with cancellation only when effective |
 
-```json
-{"request_id":"req_01","state":"pending"}
-```
+The two fixture registrations are fixed tuples. The caller cannot mix their fields or supply a URL, selector, header, session handle, identity, approval or raw field. A later broker must bind identity to the transport, check client scope and request ownership, and supply its own opaque IDs. No input string proves authority.
 
-```json
-{"request_id":"req_01","state":"succeeded","receipt_id":"audit_01"}
-```
-
-Error enums: UNAUTHORIZED, LOCKED, DENIED, EXPIRED, REVOKED, TARGET_CHANGED, VALIDATION_FAILED, ADAPTER_UNAVAILABLE, FAILED, UNKNOWN. Do not return downstream error body, user value, diagnostic stack or headers. Fixed output types do not eliminate covert channels; rate limit, minimize status granularity and response variability.
+Pending, approved and executing statuses contain only the version, request ID and state. A terminal status is the receipt, adding an audit correlation ID and a reason constrained by the state. Never echo downstream content, diagnostics or headers. An unknown outcome requires reconciliation before any retry. See [the contract decision and test mapping](adr/013-fixture-contract.md).
 
 ## 8. Browser design
 

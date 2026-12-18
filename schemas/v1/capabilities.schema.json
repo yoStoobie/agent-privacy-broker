@@ -1,0 +1,20 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["protocol_version", "capabilities"],
+  "properties": {
+    "protocol_version": { "const": "1" },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 2,
+      "items": {
+        "enum": [
+          { "operation_id": "fixture.tax-id.submit", "reference_id": "ref_demo_1", "target_id": "fixture.local" },
+          { "operation_id": "fixture.api.check", "reference_id": "ref_demo_2", "target_id": "fixture.api" }
+        ]
+      }
+    }
+  },
+  "additionalProperties": false
+}
