@@ -1,0 +1,1 @@
+APB-6 · Added a synthetic loopback API rehearsal with fixed receipts and status-only logging. It uses an ephemeral local port and never forwards input. Other local processes can reach the fixture while it runs.
