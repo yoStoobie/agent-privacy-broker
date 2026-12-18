@@ -1,7 +1,7 @@
 name: Native preview
 on:
   push:
-    branches: [dev]
+    branches: [dev, 'lyra/APB-8-*']
   pull_request:
     branches: [dev, main]
 
@@ -20,7 +20,7 @@ jobs:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
       GIT_TERMINAL_PROMPT: '0'
     steps:
-      - name: Provision Ubuntu 24.04 WebKit and GTK development files
+      - name: Provision Ubuntu 24.04 WebKit, GTK and display test tools
         if: runner.os == 'Linux'
         shell: bash
         run: |
@@ -35,10 +35,12 @@ jobs:
           opts=(-o "Dir::Etc::sourcelist=$list" -o Dir::Etc::sourceparts=-)
           sudo apt-get "${opts[@]}" update --error-on=any
           dpkg-query -W > "$RUNNER_TEMP/before"
-          sudo apt-get "${opts[@]}" install --no-install-recommends --no-remove -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          sudo apt-get "${opts[@]}" install --no-install-recommends --no-remove -y \
+            libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon
           dpkg-query -W > "$RUNNER_TEMP/after"
           export LC_ALL=C
           comm -13 <(sort "$RUNNER_TEMP/before") <(sort "$RUNNER_TEMP/after")
+          dpkg-query -W libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon
           pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
       - name: Check out the public commit without credentials
         shell: bash
@@ -72,3 +74,18 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
       - name: Verify contracts, fixtures, leakage and unsigned native build
         run: node scripts/verify.mjs full
+      - name: Exercise native desktop and fixture smoke checks
+        if: runner.os != 'Linux'
+        run: node scripts/verify.mjs smoke
+      - name: Exercise X11 and Wayland without external network interfaces
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          runtime=$(mktemp -d)
+          sudo unshare --net -- /bin/sh -ec '
+            /usr/sbin/ip link set lo up
+            exec /usr/bin/setpriv --reuid="$1" --regid="$2" --clear-groups -- \
+              /usr/bin/env -i PATH="$3" HOME="$4" XDG_RUNTIME_DIR="$5" LANG=C.UTF-8 \
+              POWERSHELL_TELEMETRY_OPTOUT=1 dbus-run-session -- node scripts/verify.mjs smoke
+          ' smoke "$(id -u)" "$(id -g)" "$PATH" "$HOME" "$runtime"

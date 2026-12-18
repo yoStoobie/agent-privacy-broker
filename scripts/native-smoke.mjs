@@ -1,5 +1,5 @@
 import { execFileSync, spawn } from 'node:child_process'
-import { existsSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const windowTitle = 'Agent Privacy Broker design preview'
@@ -28,11 +28,17 @@ $title = (Get-Process -Id ${pid} -ErrorAction Stop).MainWindowTitle
 @{ title = $title; names = $names; remote = $remote } | ConvertTo-Json -Compress
 `
 
-if (process.platform !== 'win32' && process.env.APB_SMOKE_PROCESS_ONLY !== '1') {
-  throw new Error(
-    'No trustworthy window or connection signal is implemented for ' + process.platform +
-      '. Set APB_SMOKE_PROCESS_ONLY=1 to run a process-lifetime check, which proves nothing about offline start.',
-  )
+if (process.platform === 'linux') {
+  const interfaces = readFileSync('/proc/self/net/dev', 'utf8').trimEnd().split('\n').slice(2)
+  if (process.getuid() === 0 || interfaces.length !== 1 || !/^\s*lo:/.test(interfaces[0])) {
+    throw new Error('Linux smoke requires a non-root user in a loopback-only network namespace')
+  }
+  console.log('Linux smoke has only the loopback interface')
+  execFileSync('bash', ['scripts/native-linux.sh', windowTitle], { stdio: 'inherit', timeout: 90000 })
+  process.exit(0)
+}
+if (!['darwin', 'win32'].includes(process.platform)) {
+  throw new Error('No native smoke probe for this platform')
 }
 
 const env = process.platform === 'win32'
@@ -52,7 +58,14 @@ const seen = { title: false, webview: false, remote: new Set() }
 for (let i = 0; i < samples; i++) {
   await new Promise(resolve => setTimeout(resolve, intervalMs))
   if (exitCode !== null) throw new Error('Preview exited early with code ' + exitCode)
-  if (process.platform !== 'win32') continue
+  if (process.platform === 'darwin') {
+    const files = execFileSync('/usr/sbin/lsof', ['-nP', '-p', String(child.pid), '-Fpt'], {
+      encoding: 'utf8', timeout: 5000, stdio: ['ignore', 'pipe', 'ignore'],
+    })
+    if (!files.startsWith('p' + child.pid + '\n') || !files.includes('\nt')) throw new Error('Cannot inspect preview descriptors')
+    if (/^tIPv[46]$/m.test(files)) throw new Error('Preview process opened an IP socket')
+    continue
+  }
   const out = JSON.parse(
     execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', probe(child.pid)], { encoding: 'utf8' }),
   )
@@ -60,7 +73,12 @@ for (let i = 0; i < samples; i++) {
   if ([out.names].flat().some(name => /^msedgewebview2/i.test(name ?? ''))) seen.webview = true
   for (const address of [out.remote].flat()) if (address) seen.remote.add(address)
 }
-if (process.platform === 'win32') {
+if (process.platform === 'darwin') {
+  execFileSync('/usr/bin/swift', ['scripts/native-macos.swift', String(child.pid), windowTitle], {
+    stdio: 'inherit', timeout: 120000,
+  })
+  console.log('No IP sockets sampled in the macOS preview process. WebKit services are outside this sample.')
+} else {
   const keyboardScript = new URL('./native-keyboard.ps1', import.meta.url)
   const keyboard = execFileSync(
     'powershell',
@@ -82,6 +100,4 @@ if (process.platform === 'win32') {
       'honoured them. Only TCP is sampled every ' + intervalMs + ' ms, so UDP, DNS lookups and short connections can be missed. ' +
       'The keyboard probe checks Tab and Enter. Screen reader behaviour remains unverified.',
   )
-} else {
-  console.log('UNVERIFIED process lifetime only; no window or offline evidence on ' + process.platform)
 }

@@ -107,14 +107,22 @@ for ($i = 1; $i -lt $expected.Count; $i++) {
   if (-not (Wait-For { Test-Button (Get-FocusInApp $handle) $name })) { Fail ('navigation button ' + ($i + 1) + ' of 8 not focused in order') }
 }
 
-$target = $expected[$expected.Count - 1]
-Send-Key '{ENTER}' $handle
-$moved = Wait-For {
-  $focus = Get-FocusInApp $handle
-  $null -ne $focus -and
-    $focus.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button -and
-    $focus.Current.Name -eq $target
+function Invoke-NavigationKey([string]$keys, [string]$target) {
+  Send-Key $keys $handle
+  $moved = Wait-For {
+    $focus = Get-FocusInApp $handle
+    $null -ne $focus -and
+      $focus.Current.ControlType -ne [System.Windows.Automation.ControlType]::Button -and
+      $focus.Current.Name -eq $target
+  }
+  if (-not $moved) { Fail ('heading did not take focus on ' + $target) }
 }
-if (-not $moved) { Fail 'heading did not take focus with the new view title' }
 
-Write-Output 'keyboard smoke passed: 8 navigation buttons in Tab order, Enter changed the heading and moved focus'
+Invoke-NavigationKey '{ENTER}' $expected[7]
+foreach ($i in 7, 6) {
+  Send-Key '+{TAB}' $handle
+  if (-not (Wait-For { Test-Button (Get-FocusInApp $handle) $expected[$i] })) { Fail 'reverse Tab order failed' }
+}
+Invoke-NavigationKey ' ' $expected[6]
+
+Write-Output 'keyboard smoke passed: 8 navigation buttons, Tab and Shift+Tab order, Enter and Space moved heading focus'

@@ -34,7 +34,17 @@ For dependency changes, inspect the exact archives, source identities, signature
 
 Use `APB_QA_TICKET` and optionally `APB_QA_WORKER` to send native work to Windows QA. The coverage gate in `scripts/quality.mjs` measures the source and dependency scanners with Node's built-in runner. Other scripts, React and Rust have separate tests and require separate coverage evidence. CI checks out the public Git commit by SHA with no token permissions, selects a preinstalled Node 24 toolchain and runs negative controls before the native build. No external action, signing, upload or release step is configured.
 
-The owner approved a narrow exception for the disposable GitHub Ubuntu 24.04 runner. Its GTK and WebKit development packages and required dependencies come from signed Ubuntu Noble repositories. CI records package version changes. This exception excludes persistent QA workers and all application dependencies.
+The owner approved a narrow exception for the disposable GitHub Ubuntu 24.04 runner. Its GTK and WebKit development packages, Xvfb, Weston, X11 utilities, D-Bus and required dependencies come from signed Ubuntu Noble repositories. CI records package versions. This exception excludes persistent QA workers and all application dependencies.
+
+## Native smoke checks
+
+Run the smoke lane against the debug build produced by the full lane. The [workflow](../.github/workflows/native.yml) records the exact environment and commands. Do not run a second instance of the preview while testing.
+
+- On Windows use a signed-in desktop with WebView2. Leave the preview in the foreground. The check sends only navigation keys while the expected process has focus. It samples TCP for the process tree with child-only resolver and proxy settings.
+- On macOS use a GUI session with the Swift toolchain. The probe checks the executable path, owning PID and a stable on-screen window. It compares the title when macOS exposes it. No screen capture permission is required. Socket samples cover the app process only.
+- On Ubuntu use the workflow's network namespace step on a disposable host. It enables only loopback, drops privileges before running project code and starts a private session bus. The smoke command refuses root or an additional network interface. It exercises X11 and Wayland separately.
+
+Keep test traces private. A visible window alone cannot establish keyboard or screen reader support. The smoke lane has no process-only override.
 
 Keep CodeBaseIQ local. Validate `.codebaseiq.json` and inspect `codebaseiq doctor`, `codebaseiq refs App`, `codebaseiq refs main` and `codebaseiq diff-impact --base origin/dev --json`. Rust indexing may launch Cargo compilation. Use a prepared build host for fresh indexes and deep health checks. Check changed paths directly when compiler coverage is partial.
 
