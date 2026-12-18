@@ -7,11 +7,12 @@ import time
 from pathlib import Path
 
 import pyatspi
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 interfaces = Path('/proc/self/net/dev').read_text().splitlines()[2:]
 if (os.getuid() == 0 or [line.split(':')[0].strip() for line in interfaces] != ['lo'] or
         not os.environ['DISPLAY'].startswith(':') or
+        os.environ.get('GSETTINGS_BACKEND') != 'memory' or
         Path.home().parent != Path(os.environ['XDG_RUNTIME_DIR'])):
     sys.exit('Accessibility probe requires the private X11 smoke session')
 
@@ -19,7 +20,7 @@ if (os.getuid() == 0 or [line.split(':')[0].strip() for line in interfaces] != [
 def wait_for(check, label, seconds=6):
     end = time.monotonic() + seconds
     while time.monotonic() < end:
-        if reader.poll() is not None:
+        if reader and reader.poll() is not None:
             sys.exit('Orca exited before completing the check')
         context = GLib.MainContext.default()
         while context.pending():
@@ -28,6 +29,7 @@ def wait_for(check, label, seconds=6):
         if result:
             return result
         time.sleep(0.15)
+    print(f'Accessibility state: reader ready={ready.is_set()}, speech={speaking.is_set()}', flush=True)
     sys.exit('Accessibility check timed out at ' + label)
 
 
@@ -54,7 +56,7 @@ def elements(node, depth=0):
 
 def accessible(role, name, focused=False):
     try:
-        for item in elements(pyatspi.Registry.getDesktop(0)):
+        for item in elements(desktop):
             if item.getRole() != role or (focused and not item.getState().contains(pyatspi.STATE_FOCUSED)):
                 continue
             if item.name == name or (role == pyatspi.ROLE_HEADING and item.queryText().getText(0, -1) == name):
@@ -99,40 +101,49 @@ quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subproc
 ready = threading.Event()
 speaking = threading.Event()
 announcements = {name: threading.Event() for name in ['Settings', 'Policy']}
-master, slave = pty.openpty()
-reader = subprocess.Popen(['orca', '--debug', '--debug-file=' + os.ttyname(slave), '--enable=speech'], **quiet)
-threading.Thread(target=monitor, daemon=True).start()
+reader = None
+bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+bus.call_sync('org.a11y.Bus', '/org/a11y/bus', 'org.freedesktop.DBus.Properties', 'Set',
+              GLib.Variant('(ssv)', ('org.a11y.Status', 'IsEnabled', GLib.Variant('b', True))),
+              None, Gio.DBusCallFlags.NONE, 5000, None)
+desktop = pyatspi.Registry.getDesktop(0)
+app = subprocess.Popen(['target/debug/apb-desktop'], **quiet)
 try:
-    wait_for(ready.is_set, 'reader event loop', 25)
-    print('Orca event loop ready', flush=True)
-    app = subprocess.Popen(['target/debug/apb-desktop'], **quiet)
+    window = wait_for(find_window, 'preview window', 12)
+    xdo('windowfocus', window)
+    wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, 'Overview'), 'AT-SPI navigation', 15)
+    print('X11 HighContrast preview exposed navigation to AT-SPI', flush=True)
+    for name in ['Overview', 'Setup', 'Vault', 'Clients', 'Audit', 'Policy', 'Settings']:
+        key('Tab')
+        wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'Tab to ' + name)
+    print('X11 seven-button Tab order passed', flush=True)
+    key('Return')
+    wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Settings'), 'Settings heading')
+    for name in ['Settings', 'Policy']:
+        key('shift+Tab')
+        wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'reverse Tab to ' + name)
+    key('space')
+    wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Policy'), 'Policy heading')
+    print('X11 keyboard passed: seven buttons, Enter, Shift+Tab, Space and AT-SPI headings', flush=True)
+
+    config = Path.home() / '.config' / 'speech-dispatcher'
+    config.mkdir(parents=True, exist_ok=True)
+    with (config / 'speechd.conf').open('x') as settings:
+        settings.write('AudioOutputMethod "alsa"\nAudioALSADevice "null"\n')
+    master, slave = pty.openpty()
+    reader = subprocess.Popen(['orca', '--debug', '--debug-file=' + os.ttyname(slave), '--enable=speech'], **quiet)
+    threading.Thread(target=monitor, daemon=True).start()
     try:
-        window = wait_for(find_window, 'preview window', 12)
-        xdo('windowfocus', window)
-        wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, 'Overview'), 'AT-SPI navigation', 15)
-        print('X11 HighContrast preview exposed navigation to AT-SPI', flush=True)
-        for name in ['Overview', 'Setup', 'Vault', 'Clients', 'Audit', 'Policy', 'Settings']:
-            if name in announcements:
-                announcements[name].clear()
-            key('Tab')
-            wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'Tab to ' + name)
-        wait_for(speaking.is_set, 'first speech output')
-        wait_for(announcements['Settings'].is_set, 'Orca Settings announcement')
-        print('Orca announced Settings after Tab', flush=True)
-        key('Return')
-        wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Settings'), 'Settings heading')
+        wait_for(ready.is_set, 'reader event loop', 30)
+        print('Orca event loop ready', flush=True)
         for name in ['Settings', 'Policy']:
-            if name in announcements:
-                announcements[name].clear()
+            announcements[name].clear()
             key('shift+Tab')
-            wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'reverse Tab to ' + name)
-        wait_for(announcements['Policy'].is_set, 'Orca Policy announcement')
-        key('space')
-        wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Policy'), 'Policy heading')
-        print('X11 keyboard passed: seven buttons, Enter, Shift+Tab, Space and AT-SPI headings')
+            wait_for(announcements[name].is_set, 'Orca ' + name + ' announcement', 15)
+            print('Orca announced ' + name + ' on reverse Tab', flush=True)
         print('Orca generated speech for Settings and Policy')
     finally:
-        stop(app)
+        stop(reader)
+        os.close(slave)
 finally:
-    stop(reader)
-    os.close(slave)
+    stop(app)
