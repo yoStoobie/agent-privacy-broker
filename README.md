@@ -8,9 +8,9 @@ The proposed desktop broker would check policy and ask the owner to approve a sp
 
 | Native target | Foundation evidence |
 |---|---|
-| Windows x64 | Hosted build on Windows Server 2025. Windows 11 desktop startup, Tab and Enter exercised under simulated connectivity loss. |
-| Ubuntu 24.04 x64 | Hosted build. Wayland and X11 smoke checks pending. |
-| macOS 15 on Apple Silicon | Hosted build. Interactive smoke check pending. |
+| Windows x64 | Windows Server 2025 build and native smoke passed with Tab, Shift+Tab, Enter and Space. Windows 11 startup also exercised under simulated connectivity loss. |
+| Ubuntu 24.04 x64 | Native window and WebKit startup passed under X11 and Wayland with only loopback available. |
+| macOS 15 on Apple Silicon | Native build and on-screen window stability passed. The socket sample covers the app process only. |
 
 Other platforms remain unverified. See the [M0 review and reproduction steps](changes/APB-8.md), [roadmap](ROADMAP.md) and [changelog](CHANGELOG.md).
 

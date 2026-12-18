@@ -78,7 +78,8 @@ Each fixture generates a marker named with the prefix SYNTHETIC-FIXTURE- and a r
 | scripts/verify.mjs | Lanes ticket, full and smoke. Selects checks from changed paths |
 | scripts/source-check.mjs | Tracked-file secret and artifact scan |
 | scripts/dependency-check.mjs, quality.mjs, advisories.mjs | Dependency policy, quality and advisory checks |
-| scripts/native-check.mjs, native-smoke.mjs | Format, typecheck, lint, tests, build, bundle size and offline window sampling for the desktop preview |
+| scripts/native-check.mjs, native-smoke.mjs | Format, typecheck, lint, tests, build, bundle size and platform-specific startup checks |
+| scripts/native-keyboard.ps1, native-linux.sh, native-macos.swift | Windows keyboard navigation, isolated X11 and Wayland display probes and macOS on-screen window verification |
 | apps/desktop/src | React preview shell and views |
 | apps/desktop/src-tauri | Rust crate apb-desktop, the only workspace member |
 
