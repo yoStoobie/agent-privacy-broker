@@ -1,0 +1,67 @@
+:root {
+  color-scheme: light dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+}
+
+.shell {
+  display: grid;
+  grid-template-columns: 14rem 1fr;
+  min-height: 100vh;
+}
+
+nav {
+  border-inline-end: 1px solid CanvasText;
+  padding: 1rem;
+}
+
+nav ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+nav button {
+  width: 100%;
+  margin-block-end: 0.25rem;
+  padding: 0.5rem;
+  text-align: start;
+  font: inherit;
+}
+
+nav button[aria-current='page'] {
+  font-weight: 700;
+  border: 2px solid Highlight;
+}
+
+main {
+  padding: 1rem 2rem;
+}
+
+main ul {
+  padding: 0;
+  list-style: none;
+}
+
+.banner {
+  border: 1px dashed CanvasText;
+  padding: 0.5rem;
+}
+
+:focus-visible {
+  outline: 3px solid Highlight;
+  outline-offset: 2px;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  nav button[aria-current='page'] {
+    border-color: Highlight;
+  }
+}
