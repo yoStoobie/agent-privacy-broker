@@ -20,7 +20,7 @@ Decisions:
 
 - `Cargo.toml` and `pnpm-workspace.yaml` at the root. The app lives in `apps/desktop` (UI) with the Rust shell in `apps/desktop/src-tauri`.
 - Pin direct dependencies and commit both lockfiles. Corepack verifies the SHA-512 pin for pnpm 11.29.1. Use frozen installs with lifecycle scripts disabled. See the change record for the two superseded toolchains.
-- No Tauri plugins and no custom commands. An empty capability set grants the webview no IPC permissions. The CSP in `tauri.conf.json` is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Tauri may append nonces or hashes to script and style sources at build time, which is not yet inspected. No remote assets, fonts or telemetry. No storage and no data-entry fields. Unavailable operations are labelled and inert.
+- No Tauri plugins and no custom commands. An empty capability set grants the webview no IPC permissions. The CSP in `tauri.conf.json` is `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`. Tauri may append nonces or hashes to script and style sources at build time, which is not yet inspected. No remote assets, fonts or application telemetry. The system webview has its own network behavior. No storage and no data-entry fields. Unavailable operations are labelled and inert.
 - APB-51 reflects owner feedback on FR-014. Seven sections remain keyboard accessible. Overview shows synthetic vault, client and pending counts plus a filterable event table. Setup, Vault, Clients, Audit, Policy and Settings are inert previews. Each section shows a synthetic data label and receives heading focus on navigation. Operation decisions belong in a trusted owner control in chat. M0 has no such connection.
 - The Tauri crates are used directly through `cargo`; `@tauri-apps/cli` and `@tauri-apps/api` are not needed because the preview has no IPC and no `tauri build` bundling.
 - Dependencies are limited to the stack plus test and lint tooling: vitest with jsdom and Testing Library, eslint with typescript-eslint and the jsx-a11y plugin. Each addition needs lockfile review and an advisory check before install. Release builds, signing and installers stay out of scope.
@@ -30,7 +30,7 @@ Decisions:
 
 | Target | Native signal | Connectivity check |
 | --- | --- | --- |
-| Windows x64 | Titled WebView2 window, all seven navigation buttons in Tab order, Enter on Settings, Shift+Tab and Space on Policy. Require the preview in the foreground before every key. | Sample TCP across the process tree with resolver and proxy restrictions on the child |
+| Windows x64 | Titled WebView2 window, all seven navigation buttons in Tab order, Enter on Settings, Shift+Tab and Space on Policy. Require the preview in the foreground before every key. | Sample TCP across the process tree. Hosted CI also blocks outbound connections for the app and private runtime during smoke |
 | Ubuntu 24.04 x64 on X11 | Viewable Xvfb window with expected PID, size and title plus WebKit web process | Run the app and fixture lane in a network namespace with only loopback |
 | Ubuntu 24.04 x64 on Wayland | Match the titled top-level surface to a configure acknowledgement, buffer attachment and commit under Weston with no X display. Require a WebKit web process. | Same isolated namespace as X11 |
 | macOS 15 arm64 | Match the executable and PID to a stable on-screen window. Compare title when available. [Apple documents title redaction](https://developer.apple.com/videos/play/wwdc2019/701/). | Sample IP descriptors for the preview process |
@@ -39,7 +39,7 @@ Use the [hosted runner matrix](https://docs.github.com/en/actions/reference/runn
 
 ## Security consequences and residual risks
 
-The webview has no configured IPC capabilities. CSP restricts content and connections. The Windows probe can miss short connections, UDP and DNS. macOS WebKit services run separately and fall outside the descriptor sample. Linux isolation applies to network interfaces in the test namespace. The host stays online. These checks do not simulate unplugging a physical adapter. Wayland protocol events are evaluated in memory and discarded. No screenshots, raw window lists or traces are published.
+The webview has no configured IPC capabilities. CSP restricts content and connections. A Windows run observed an unattributed peer with only resolver and proxy restrictions. Hosted CI now applies outbound firewall rules only to the preview and a private runtime copy, verifies the child image path and removes the rules after the smoke test. This tests offline startup. It cannot establish that ordinary launches are silent. The Windows probe can miss short connections, UDP and DNS. macOS WebKit services run separately and fall outside the descriptor sample. Linux isolation applies to network interfaces in the test namespace. The host stays online. These checks do not simulate unplugging a physical adapter. Wayland protocol events are evaluated in memory and discarded. No screenshots, raw window lists or traces are published.
 
 ## Verification, platform gaps and review
 

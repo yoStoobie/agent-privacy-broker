@@ -76,8 +76,12 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
       - name: Verify contracts, fixtures, leakage and unsigned native build
         run: node scripts/verify.mjs full
+      - name: Exercise Windows preview under scoped outbound blocks
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./scripts/native-windows-ci.ps1
       - name: Exercise native desktop and fixture smoke checks
-        if: runner.os != 'Linux'
+        if: runner.os == 'macOS'
         run: node scripts/verify.mjs smoke
       - name: Exercise AppKit keyboard navigation in a CI-only relink
         if: runner.os == 'macOS'

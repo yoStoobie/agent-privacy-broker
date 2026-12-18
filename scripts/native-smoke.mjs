@@ -12,20 +12,27 @@ if (!existsSync(binary)) throw new Error('Run native-check first: ' + binary + '
 
 const probe = pid => `
 $ErrorActionPreference = 'Stop'
-$procs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name
+$procs = Get-CimInstance Win32_Process | Select-Object ProcessId, ParentProcessId, Name, ExecutablePath
 $ids = [System.Collections.Generic.HashSet[int]]::new()
 [void]$ids.Add(${pid})
 do {
   $before = $ids.Count
   foreach ($p in $procs) { if ($ids.Contains([int]$p.ParentProcessId)) { [void]$ids.Add([int]$p.ProcessId) } }
 } while ($ids.Count -gt $before)
-$names = @($procs | Where-Object { $ids.Contains([int]$_.ProcessId) } | ForEach-Object { $_.Name })
+$children = @($procs | Where-Object { $ids.Contains([int]$_.ProcessId) })
+$web = @($children | Where-Object Name -eq 'msedgewebview2.exe')
+if ($env:APB_CI_WEBVIEW -and ($web | Where-Object { $_.ExecutablePath -ne $env:APB_CI_WEBVIEW })) {
+  throw 'Unexpected WebView2 executable in the smoke process tree'
+}
 $remote = @(Get-NetTCPConnection -ErrorAction Stop | Where-Object {
   $ids.Contains([int]$_.OwningProcess) -and $_.State -ne 'Listen' -and $_.State -ne 'Bound' -and
   @('127.0.0.1', '::1', '0.0.0.0', '::') -notcontains $_.RemoteAddress
-} | ForEach-Object { $_.RemoteAddress + ':' + $_.RemotePort })
+} | ForEach-Object {
+  $role = if ($_.OwningProcess -eq ${pid}) { 'preview' } elseif ($web.ProcessId -contains $_.OwningProcess) { 'WebView2' } else { 'helper' }
+  $role + '/' + $_.State
+})
 $title = (Get-Process -Id ${pid} -ErrorAction Stop).MainWindowTitle
-@{ title = $title; names = $names; remote = $remote } | ConvertTo-Json -Compress
+@{ title = $title; webview = ($web.Count -gt 0); remote = $remote } | ConvertTo-Json -Compress
 `
 
 if (process.platform === 'linux') {
@@ -70,8 +77,8 @@ for (let i = 0; i < samples; i++) {
     execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', probe(child.pid)], { encoding: 'utf8' }),
   )
   if (out.title === windowTitle) seen.title = true
-  if ([out.names].flat().some(name => /^msedgewebview2/i.test(name ?? ''))) seen.webview = true
-  for (const address of [out.remote].flat()) if (address) seen.remote.add(address)
+  if (out.webview) seen.webview = true
+  for (const category of [out.remote].flat()) if (category) seen.remote.add(category)
 }
 if (process.platform === 'darwin') {
   execFileSync('/usr/bin/swift', ['scripts/native-macos.swift', String(child.pid), windowTitle], {
@@ -92,12 +99,10 @@ child.kill()
 if (process.platform === 'win32') {
   if (!seen.title) throw new Error('No native window titled "' + windowTitle + '" appeared')
   if (!seen.webview) throw new Error('No WebView2 helper process started under the preview')
-  if (seen.remote.size) throw new Error(seen.remote.size + ' distinct non-loopback TCP peers observed; addresses withheld')
+  if (seen.remote.size) throw new Error('Non-loopback TCP observed by process/state: ' + [...seen.remote].join(', '))
   console.log('window present, webview started, no non-loopback TCP over ' + samples * intervalMs + ' ms')
   console.log(
-    'Limitations: the offline simulation is Chromium resolver and proxy flags set only for this child through ' +
-      'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, not a firewall or an adapter shutdown, and nothing here shows WebView2 ' +
-      'honoured them. Only TCP is sampled every ' + intervalMs + ' ms, so UDP, DNS lookups and short connections can be missed. ' +
+    'Only TCP is sampled at intervals of at least ' + intervalMs + ' ms. UDP, DNS lookups and short connections can be missed. ' +
       'The keyboard probe checks Tab, Shift+Tab, Enter and Space. It does not exercise a Windows screen reader.',
   )
 }

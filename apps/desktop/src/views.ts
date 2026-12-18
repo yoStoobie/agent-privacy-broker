@@ -47,7 +47,7 @@ export const views: View[] = [
   {
     id: 'settings',
     label: 'Settings',
-    summary: 'Planned local settings. Telemetry and external services stay off.',
+    summary: 'Planned local settings. The system webview may use the network independently.',
     planned: ['Idle lock timeout', 'Display options'],
   },
 ]
