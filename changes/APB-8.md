@@ -25,6 +25,8 @@ The [smoke candidate](https://github.com/yoStoobie/agent-privacy-broker/actions/
 | Reachability and drift | The desktop entry and browser mount are unchanged since the [reachability check](APB-4.md). [APB-7](APB-7.md) records the partial compiler index. The ticket and full lanes invoke the new harness. Both fixture entry points run independently. The planned broker crates remain absent. |
 | Limits | The Linux test removes external interfaces for the smoke processes. The host stays online. No physical adapter was disconnected. Native keyboard tests on Ubuntu and macOS, screen readers, high contrast and the broader release matrix remain unverified. |
 
+On [the first integrated run](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50378268555), Windows checkout timed out and macOS reported a reset while closing an idle connection. Both fixture tests now require a successful connection followed by an actual close. They allow a clean close or a single connection reset during shutdown. A new connection must still be refused.
+
 ## Owner decision
 
 1. Confirm the [desktop stack and proposed Overview](../docs/adr/001-desktop-stack-and-native-ci.md) as the eighth view alongside the seven required screens.

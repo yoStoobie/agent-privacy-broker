@@ -128,8 +128,11 @@ test('shutdown also closes idle connections and blocks new ones', async () => {
   const peer = { host: '127.0.0.1', port: site.port }
   const socket = connect(peer)
   await once(socket, 'connect')
-  const closed = once(socket, 'close')
+  const errors = []
+  socket.on('error', error => errors.push(error.code))
+  const closed = new Promise(resolve => socket.once('close', resolve))
   await site.close()
-  await closed
+  const hadError = await closed
+  assert.deepEqual(errors, hadError ? ['ECONNRESET'] : [])
   await assert.rejects(once(connect(peer), 'connect'), { code: 'ECONNREFUSED' })
 })
