@@ -86,7 +86,7 @@ jobs:
           set -euo pipefail
           object="$RUNNER_TEMP/apb-keyboard.o"
           clang -fobjc-arc -fmodules -c scripts/native-access.m -o "$object"
-          cargo rustc --locked --offline --bin apb-desktop -- -C link-arg="$object"
+          cargo rustc --locked --offline --package apb-desktop --bin apb-desktop -- -C link-arg="$object"
           node <<'NODE'
           const result = require('node:child_process').spawnSync('target/debug/apb-desktop', [], {
             encoding: 'utf8', timeout: 45000
