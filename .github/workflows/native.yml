@@ -1,7 +1,7 @@
 name: Native preview
 on:
   push:
-    branches: [dev, 'lyra/APB-7-*']
+    branches: [dev]
   pull_request:
     branches: [dev, main]
 
@@ -60,7 +60,7 @@ jobs:
             if [[ -f "$dir/node.exe" ]]; then cygpath -w "$dir" >> "$GITHUB_PATH"; exit 0; fi
           done
           exit 1
-      - name: Check source, reviewed pins and negative controls
+      - name: Record native toolchains
         shell: bash
         run: |
           set -eu
@@ -68,8 +68,7 @@ jobs:
           corepack --version
           rustc --version
           cargo --version
+          pwsh -NoProfile -Command '$PSVersionTable.PSVersion.ToString()'
           if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
-          node scripts/source-check.mjs
-          node scripts/quality.mjs
-      - name: Verify, test and build without signing
-        run: node scripts/native-check.mjs
+      - name: Verify contracts, fixtures, leakage and unsigned native build
+        run: node scripts/verify.mjs full

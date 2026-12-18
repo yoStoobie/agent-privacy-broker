@@ -87,7 +87,7 @@ if (affected(/^(schemas|tests\/contract|fixtures)\//)) run('tests/contract/verif
 for (const fixture of ['demo-site', 'mock-api']) {
   if (affected(new RegExp('^fixtures/' + fixture + '/'))) run('fixtures/' + fixture + '/test.mjs', process.execPath, '--test')
 }
-if (lane !== 'smoke' && affected(/^tests\/security\//)) run('tests/security/test.mjs', process.execPath, '--test')
+if (lane !== 'smoke' && affected(/^(tests\/security|fixtures|schemas)\//)) run('tests/security/test.mjs', process.execPath, '--test')
 if (native) {
   run(lane === 'smoke' ? 'scripts/native-smoke.mjs' : 'scripts/native-check.mjs', process.execPath)
 }

@@ -1,6 +1,6 @@
 # Implementation plan and Codex handoff
 
-Design-only baseline, 2026-12-18. Estimates for one experienced developer using Codex plus reviewer support; not commitments. Run phases sequentially. Security review is a release dependency, not a cosmetic milestone.
+Planning baseline, 2026-12-18. Estimates assume one experienced developer with reviewer support. Run phases sequentially. Release requires security review. The proposed layout includes future components. See the [M0 review](../changes/APB-8.md) for implemented scope.
 
 ## 1. Repository layout
 
@@ -48,6 +48,10 @@ Preview ~15–23 weeks, subject to platform and reviewer availability. Paralleli
 - M0.3 Implement synthetic local fixture: clearly fake taxpayer ID field and test-only submit receipt; separate test server logging only status; fixture API fake credential flow.
 - M0.4 Define public schemas/fixtures and negative contract tests, canary scanner, threat register and ADRs. Confirm no real data or network needed.
 - Exit: CI installs/builds/tests across native OS runners; mock fixture works; no real-data claims.
+
+#### M0.4b — Review before M1
+
+Review the [evidence and remaining checks](../changes/APB-8.md), [requirements map](SRD.md#m0-verification-map), [trust boundaries](ARCHITECTURE.md) and [leakage decision](adr/014-m0-leakage.md). Require a green full lane on the candidate revision. Keep the gate open for unresolved failures or missing required evidence. The owner must explicitly approve M0 before M1. Promotion to main requires separate approval.
 
 ### M1 — Vault and owner UI
 - M1.1 Define record schema and encrypted envelope with reviewed crates, authenticated metadata, migrations. KDF benchmark per OS. Reject damaged ciphertext.

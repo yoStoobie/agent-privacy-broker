@@ -2,17 +2,17 @@
 
 **Can an agent request an operation while the owner keeps the underlying value out of the conversation?**
 
-**M0 foundation work is underway. Use synthetic data only.** There is no supported release or independent audit. Never enter real credentials, identifiers or documents in a prototype.
+**M0 is awaiting owner review. Use synthetic data only.** There is no supported release or independent audit. Never enter real credentials, identifiers or documents in a prototype.
 
 The proposed desktop broker would check policy and ask the owner to approve a specific action. An agent would refer to a field by an opaque ID and receive a status receipt. The first milestone covers a development preview, local fixtures and contract tests. The vault, approvals, managed browser, API adapters, document extraction and encrypted folders are planned work.
 
 | Native target | Foundation evidence |
 |---|---|
-| Windows 11 x64 | Build and smoke checks pending |
-| Ubuntu 24.04 x64 | Build and Wayland/X11 checks pending |
-| macOS on Apple Silicon | Build and smoke checks pending |
+| Windows x64 | Hosted build on Windows Server 2025. Windows 11 desktop startup, Tab and Enter exercised under simulated connectivity loss. |
+| Ubuntu 24.04 x64 | Hosted build. Wayland and X11 smoke checks pending. |
+| macOS 15 on Apple Silicon | Hosted build. Interactive smoke check pending. |
 
-Other platforms remain unverified. See the [roadmap](ROADMAP.md) for each review gate and the [changelog](CHANGELOG.md) for changes.
+Other platforms remain unverified. See the [M0 review and reproduction steps](changes/APB-8.md), [roadmap](ROADMAP.md) and [changelog](CHANGELOG.md).
 
 ## Start here
 
