@@ -1,0 +1,1 @@
+APB-5 · Added a synthetic loopback tax form with a fixed submission, strict host, origin and body checks, a no-script local-only CSP and fixed status-only receipts. Input is never echoed. Other local processes can reach the fixture while it runs.
