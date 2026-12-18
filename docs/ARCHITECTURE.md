@@ -1,6 +1,6 @@
 # Software architecture and threat model
 
-Version 0.1 | Proposed | Not independently reviewed
+Version 0.2 | Proposed | Not independently reviewed
 
 ## 1. Architectural decision
 
@@ -137,6 +137,32 @@ Do native CI jobs and install/uninstall tests, not just cross-compile. Lock hand
 
 See [Document ingestion and OCR](DOCUMENT-INGESTION.md) for normative dataflow, format support, isolated local parser/renderer/OCR workers, candidate review, encrypted storage, resource caps and leakage/security tests. Import is an owner-only trust surface; workers have no network or vault keys. No raw document text, images, snippets or candidate values reach MCP. Add ADR-010 for parser/OCR dependencies, sandbox feasibility and cross-platform native distribution. Restrict or disable unsafe format handling if isolation fails. Do not confuse direct text parsing with OCR.
 
+## 11B. Post-quantum cryptographic architecture
+
+Internal apb-crypto-provider provides closed suite IDs and purpose-specific opaque key handles for authenticated encryption, wrap/unwrap, rotation, signatures and approved transport. No custom cryptographic primitives or KEM combiner, no arbitrary algorithms, raw key exports or MCP crypto tools. Keep local IPC peer authentication and owner presence; PQC is not process isolation.
+
+At rest: AES-256-GCM, CSPRNG data keys, unique nonce per key and operation, versioned Argon2id password KDF, OS-backed unlock, standard domain-separated derivation/key hierarchy. Bind suite/version, purpose, ID, generation and authenticated metadata; reject unknown/tampered/deprecated suites. Password strength and OS security still matter. For encrypted files use independently reviewed authenticated streaming format with unique chunk nonce domain, final length and manifest authentication, tamper/truncation/reordering tests; no speculative custom cipher construction.
+
+Key establishment: FIPS 203 ML-KEM-768 via RFC 10024 TLS 1.3 X25519MLKEM768 using vetted library; authenticated peer validation is separate (hybrid KEX does not imply PQ authentication). Evaluate standardized higher-security hybrid ML-KEM-1024 profile later. M1A synthetic loopback harness tests negotiation and malformed input, peer authentication, downgrade refusal, provider failure and native compatibility; no deployed listener. Broker-owned real-data network links must verify actual hybrid negotiation before enabling; remote feature stays off until separately reviewed. Third-party sites may use conventional TLS; report actual capability, block when policy requires PQ, never silently downgrade or claim PQ protection. Local offline vault never requires networking.
+
+Signatures: FIPS 204 ML-DSA-65 synthetic fixture in M1A, later reviewed canonical release/adapter manifest signed conventionally and with ML-DSA, require both under hybrid-required policy. Bind artifact digest/version, trusted root, expiry, revocation/rotation, rollback policy. Mandatory platform signing/notarization is distinct. FIPS 205 SLH-DSA offline recovery root is future evaluation. No production or FIPS-validation claim.
+
+Crypto agility: authenticated versioned record/file/key/backup envelopes, allowlisted suite registry and minimum policy. Maintain crypto bill of materials/provider versions; reviewed test vectors, benchmark and native platform tests. Owner-approved crash-safe migration journal, authenticated backup, rotate/rewrap when safe or re-encrypt using fresh data keys/nonce domain when necessary, atomic activation after integrity and restore checks, retire old keys. Old copied ciphertext cannot be retroactively protected; do not promise anti-rollback against compromised hosts. No plaintext staging; fail closed on unsupported crypto. ADR-011 captures provider selection, dependencies, current errata and independent review. Standards: https://csrc.nist.gov/pubs/fips/203/final, https://csrc.nist.gov/pubs/fips/204/final, https://csrc.nist.gov/pubs/sp/800/227/final, https://www.ietf.org/rfc/rfc10024.html, https://csrc.nist.gov/news/2025/considerations-for-achieving-crypto-agility.
+
+## 11C. Encrypted folder vault and native explorer integration
+
+Mode A: owner selects files/folders using native file picker, drag/drop, context action. Minimal shell integration launches trusted UI for approval, no crypto in shell, no shell string concatenation and no agent-import tool. Validate canonical containment and source file identity with no-follow handles; reject junctions/reparse points, symlinks, traversal, device/system paths, unsupported cloud placeholders; stream to reviewed authenticated encrypted backing store with per-file opaque IDs, encrypted filenames/metadata/tree manifests, versioned key envelopes and integrity check before atomic commit. Quotas, disk-full handling, crash/cancel ciphertext rollback. Preserve external originals; no in-place encryption, auto-delete or secure-erasure claim. Optional OCR only with owner selection and existing sandbox. MCP gets scoped opaque operation refs, no directory enumeration, bytes, names, export or path. Original owner files outside vault are not protected.
+
+Mode B: explicitly owner-unlocked mounted volume, least-privilege adapter to a reviewed existing filesystem/encrypted format. Read-only synthetic prototype first, then safe writes, random access, concurrent locks, atomic save/rename, Unicode/case handling, authenticated chunks, integrity and crash recovery. Lock revokes new handles and unmounts safely; block/warn on active handles rather than report unreadable prematurely. Separate OS identity/sandbox needed to prevent arbitrary same-user agent reading unlocked mount; no claim otherwise. OS thumbnails, indexing, caches, backups and app-created plaintext may persist; restrict where supported, verify and disclose. No privileged driver auto-install. Keep broker-only mode default and functional if mount unavailable.
+
+| Native manager | Import action | Optional mount backend to evaluate |
+|---|---|---|
+| Windows File Explorer | IExplorerCommand context action or supported fallback | WinFsp signed user-mode filesystem; per-user drive/folder mount |
+| macOS Finder | Services/Quick Action or minimal Finder integration | macFUSE/FSKit on compatible versions; verify alternate local provider, not remote-sync File Provider by assumption |
+| Linux GNOME Files | Nautilus action/native picker; Dolphin/Thunar later | libfuse3/FUSE owner-only, no allow_other |
+
+ADR-012 must evaluate dependency licensing, signing, permissions, native OS/CPU compatibility, performance and audit. Test shell invocation, source traversal/races, encrypted backing storage, successful restore, disk-full, crash/open handles, mount lock, cache leakage, and synthetic canary absence from agent responses. M4B broker-only import; M6 optional mount. Sources: https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/integrate-packaged-app-with-file-explorer ; https://winfsp.dev/rel/ ; https://macfuse.github.io/ ; https://github.com/libfuse/libfuse .
+
 ## 12. Architecture decision records to ratify
 
-ADR-001 Tauri/Rust and workspace layout; ADR-002 vetted crypto/KDF/record format and review; ADR-003 transport/pairing and threat boundaries; ADR-004 managed browser vs extension; ADR-005 status-only API adapters; ADR-006 cross-platform key store/packaging; ADR-007 release and code signing; ADR-008 license; ADR-009 future stronger agent isolation. Each includes options, rationale, security consequences, status, rollback and owner. Dependency versions and exact library selections must be reviewed at kickoff; no invented claims of compatibility.
+ADR-001 Tauri/Rust and workspace layout; ADR-002 vetted crypto/KDF/record format and review; ADR-003 transport/pairing and threat boundaries; ADR-004 managed browser vs extension; ADR-005 status-only API adapters; ADR-006 cross-platform key store/packaging; ADR-007 release and code signing; ADR-008 license; ADR-009 future stronger agent isolation; ADR-010 ingestion/OCR; ADR-011 PQC/crypto agility; ADR-012 encrypted folder native integration. Each includes options, rationale, security consequences, status, rollback and owner. Dependency versions and exact library selections must be reviewed at kickoff; no invented claims of compatibility.
