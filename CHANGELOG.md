@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-51](changes/APB-51.md) · Overview now shows synthetic vault status, connected clients, pending approvals and filterable activity. Removed the desktop approval queue.
+
 - [APB-8 smoke validation](changes/APB-8.md) · Added X11 and Wayland checks with loopback as the only network interface, a macOS window probe and Windows reverse navigation and Space checks. Removed the process-only fallback.
 
 - [APB-8](changes/APB-8.md) · Added checks for synthetic markers in fixture outputs and consolidated M0 evidence for owner review. The native CI matrix now runs the full verification lane.

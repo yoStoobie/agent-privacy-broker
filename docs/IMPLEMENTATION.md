@@ -56,7 +56,7 @@ Review the [evidence and remaining checks](../changes/APB-8.md), [requirements m
 ### M1 — Vault and owner UI
 - M1.1 Define record schema and encrypted envelope with reviewed crates, authenticated metadata, migrations. KDF benchmark per OS. Reject damaged ciphertext.
 - M1.2 Implement lock/unlock, synthetic add/edit/delete, platform key interfaces, runtime key lifecycle and safe failure for missing store. Do not store plaintext.
-- M1.3 UI: onboarding, vault list/form, lock indicator, queue empty state, accessibility labels; no value preview by default, no secret in notifications.
+- M1.3 UI: onboarding, vault list/form, lock indicator, read-only pending count, accessibility labels; no value preview by default, no secret in notifications.
 - M1.4 Add privacy-safe audit and retention. Test restart, wrong password, tamper, locked and crash path; scan DB/WAL/temp/logs.
 - Exit: FR-001/002/012/014, NFR-01/02/04; reviewed vault ADR; synthetic only.
 
@@ -70,14 +70,14 @@ Review the [evidence and remaining checks](../changes/APB-8.md), [requirements m
 ### M2 — Identity, policy, approvals, MCP
 - M2.1 Distinct IPC endpoints; per-client pairing/revocation; ACL/peer checks, anti-replay and rate limiter.
 - M2.2 Typed registry (fixture only), deny-first evaluation; digest canonicalization; one-use transactional grants and statuses; invalidation on lock/version change.
-- M2.3 Approval queue with verified metadata, user decision, cancel/expiry; owner-only management. Pairing/approval cannot be triggered by agent.
+- M2.3 Require a trusted owner decision in the originating chat with verified metadata, cancel and expiry. Deny if unavailable. Neither messages nor agent calls can grant approval.
 - M2.4 MCP stdio tools and mock client; strict return types and sanitized error handling; register tested clients only.
 - Exit: FR-003–008/011/013/015/016; concurrent duplicate requests, grant replay and approval-substitution tests pass.
 
 ### M3 — Browser executor
 - M3.1 Broker-owned disposable Chromium fixture runner; no debug access exposed; use local network rules.
 - M3.2 Bind session/document/field/operation versions; live pre-fill target check; atomic consume; fixed fixture submit; close profile.
-- M3.3 Show exact destination and operation in approval screen; test deny/cancel, stale page, wrong frame, selector ambiguity, navigation/redirect, echo and screenshots policy.
+- M3.3 Show exact destination and operation in the trusted chat control; test deny/cancel, stale page, wrong frame, selector ambiguity, navigation/redirect, echo and screenshots policy.
 - M3.4 Verify code/IPC/agent traces contain no canary, test all OS browser dependencies. Demo with synthetic data.
 - Exit: FR-009, NFR-01/03; no unrestricted browser or arbitrary desktop entry.
 
@@ -127,7 +127,7 @@ Review the [evidence and remaining checks](../changes/APB-8.md), [requirements m
 | browser | origin/frame/target mutation, redirects, form action changes, no agent debug/session access, fixture receipt | FR-009/011; NFR-03 |
 | API | path/host/method abuse, SSRF, DNS change, redirect, echoed headers/malicious body, bounded error handling | FR-010/011 |
 | leakage | scan tool traffic, logs, captured intentional test artifacts, DB/WAL, crash reports, UI test snapshots for synthetic unique canaries; raw/encoded variants | NFR-01; FR-012 |
-| desktop | screen reader labels, keyboard, deny and cancel, lock on idle/session, native UI smoke | FR-014; NFR-06/07 |
+| desktop | screen reader labels, keyboard, read-only pending status, lock on idle/session, native UI smoke | FR-014; NFR-06/07 |
 | transport | malformed/oversized MCP messages, status-only schema, no debug stdout, pairing challenge replay | FR-015; NFR-02 |
 | post-quantum | AEAD/KEM/signature vectors, hybrid TLS peer/group verification, downgrade, suite tamper, migration and provider absence | FR-034–041; NFR-13 |
 | folder vault | native picker/context action, hierarchy/Unicode, symlink/junction, disk-full/cancel, plaintext scan, encrypted restore, mount/lock/open handles | FR-042–048; NFR-14 |

@@ -16,7 +16,7 @@ Add-Type -Namespace Apb -Name Native -MemberDefinition @'
 [System.Runtime.InteropServices.DllImport("user32.dll")] public static extern bool SetForegroundWindow(System.IntPtr hWnd);
 '@
 
-$expected = @('Overview', 'Setup', 'Vault', 'Clients', 'Approval queue', 'Audit', 'Policy', 'Settings')
+$expected = @('Overview', 'Setup', 'Vault', 'Clients', 'Audit', 'Policy', 'Settings')
 $timeoutMs = 3000
 $stepMs = 100
 $ae = [System.Windows.Automation.AutomationElement]
@@ -104,7 +104,7 @@ if (-not $reached) { Fail 'first navigation button not reachable by Tab' }
 for ($i = 1; $i -lt $expected.Count; $i++) {
   $name = $expected[$i]
   Send-Key '{TAB}' $handle
-  if (-not (Wait-For { Test-Button (Get-FocusInApp $handle) $name })) { Fail ('navigation button ' + ($i + 1) + ' of 8 not focused in order') }
+  if (-not (Wait-For { Test-Button (Get-FocusInApp $handle) $name })) { Fail ('navigation button ' + ($i + 1) + ' of ' + $expected.Count + ' not focused in order') }
 }
 
 function Invoke-NavigationKey([string]$keys, [string]$target) {
@@ -118,11 +118,11 @@ function Invoke-NavigationKey([string]$keys, [string]$target) {
   if (-not $moved) { Fail ('heading did not take focus on ' + $target) }
 }
 
-Invoke-NavigationKey '{ENTER}' $expected[7]
-foreach ($i in 7, 6) {
+Invoke-NavigationKey '{ENTER}' $expected[-1]
+foreach ($i in -1, -2) {
   Send-Key '+{TAB}' $handle
   if (-not (Wait-For { Test-Button (Get-FocusInApp $handle) $expected[$i] })) { Fail 'reverse Tab order failed' }
 }
-Invoke-NavigationKey ' ' $expected[6]
+Invoke-NavigationKey ' ' $expected[-2]
 
-Write-Output 'keyboard smoke passed: 8 navigation buttons, Tab and Shift+Tab order, Enter and Space moved heading focus'
+Write-Output 'keyboard smoke passed: 7 navigation buttons, Tab and Shift+Tab order, Enter and Space moved heading focus'

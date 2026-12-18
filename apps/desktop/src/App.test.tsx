@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
 import { App } from './App'
 import { PREVIEW_STATUS, views } from './views'
@@ -6,10 +6,10 @@ import { PREVIEW_STATUS, views } from './views'
 afterEach(cleanup)
 
 describe('desktop preview', () => {
-  it('lists eight labelled views and the preview notice', () => {
+  it('lists seven labelled views and the preview notice', () => {
     render(<App />)
     const nav = screen.getByRole('navigation', { name: 'Preview sections' })
-    expect(nav.querySelectorAll('button')).toHaveLength(8)
+    expect(nav.querySelectorAll('button')).toHaveLength(7)
     expect(screen.getByRole('status').textContent).toContain(PREVIEW_STATUS)
   })
 
@@ -47,7 +47,7 @@ describe('desktop preview', () => {
   })
 
   it('keeps every planned operation disabled and labelled', () => {
-    for (const view of views) {
+    for (const view of views.filter(view => view.planned.length)) {
       render(<App />)
       fireEvent.click(screen.getByRole('button', { name: view.label }))
       const operations = screen.getByRole('list', { name: 'Planned operations' })
@@ -59,8 +59,38 @@ describe('desktop preview', () => {
     }
   })
 
-  it('has no data entry controls or external references', () => {
+  it('shows synthetic status without a desktop approval surface', () => {
+    render(<App />)
+    expect(screen.getByRole('status').textContent).toContain('Synthetic data')
+    const region = (name: string) => within(screen.getByRole('region', { name }))
+    expect(region('Vault status').getByText('Locked')).toBeTruthy()
+    expect(region('Connected clients').getByText('3')).toBeTruthy()
+    expect(region('Pending approvals').getByText('2')).toBeTruthy()
+    expect(region('Pending approvals').getByText('Handled in chat')).toBeTruthy()
+    expect(region('Recent activity').getAllByText('In chat')).toHaveLength(2)
+    expect(screen.queryByRole('button', { name: /approv|deny|cancel/i })).toBeNull()
+    expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
+  })
+
+  it('filters only the activity list and restores all five events', () => {
+    render(<App />)
+    const filter = screen.getByRole('combobox', { name: 'Filter activity by client' })
+    const table = within(screen.getByRole('table'))
+    fireEvent.change(filter, { target: { value: 'Atlas' } })
+    expect(table.getAllByText('Atlas')).toHaveLength(2)
+    expect(table.queryByText('Orbit')).toBeNull()
+    expect(table.queryByText('Relay')).toBeNull()
+    expect(screen.getByText('2')).toBeTruthy()
+    fireEvent.change(filter, { target: { value: '' } })
+    expect(table.getAllByRole('row')).toHaveLength(6)
+  })
+
+  it('allows only the local filter and has no free text or external references', () => {
     const { container } = render(<App />)
-    expect(container.querySelectorAll('input, textarea, select, form, a[href], img, iframe')).toHaveLength(0)
+    for (const view of views) {
+      fireEvent.click(screen.getByRole('button', { name: view.label }))
+      expect(container.querySelectorAll('select')).toHaveLength(view.id === 'overview' ? 1 : 0)
+      expect(container.querySelectorAll('input, textarea, [contenteditable], form, a[href], img, iframe')).toHaveLength(0)
+    }
   })
 })

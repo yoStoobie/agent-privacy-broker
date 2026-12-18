@@ -4,7 +4,7 @@
 
 **M0 is awaiting owner review. Use synthetic data only.** There is no supported release or independent audit. Never enter real credentials, identifiers or documents in a prototype.
 
-The proposed desktop broker would check policy and ask the owner to approve a specific action. An agent would refer to a field by an opaque ID and receive a status receipt. The first milestone covers a development preview, local fixtures and contract tests. The vault, approvals, managed browser, API adapters, document extraction and encrypted folders are planned work.
+The proposed desktop broker would check policy and ask the owner to approve a specific action through a trusted control in the originating chat. The [M0 dashboard](changes/APB-51.md) shows synthetic status only. An agent would refer to a field by an opaque ID and receive a status receipt. The first milestone covers a development preview, local fixtures and contract tests. The vault, approvals, managed browser, API adapters, document extraction and encrypted folders are planned work.
 
 | Native target | Foundation evidence |
 |---|---|

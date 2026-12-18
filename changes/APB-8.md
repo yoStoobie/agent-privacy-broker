@@ -10,7 +10,7 @@ The [smoke candidate](https://github.com/yoStoobie/agent-privacy-broker/actions/
 2. Run `node --test fixtures/demo-site/test.mjs fixtures/mock-api/test.mjs tests/security/test.mjs`. Each fixture binds loopback and closes after its checks. The leakage probes use new fictional values, eight variants across seven channels, two live submission paths, a refused connection and both standalone commands. Keep captured output private.
 3. On a reviewed native build host, run `node scripts/verify.mjs full`. It includes the above checks, governance, source screening, dependency checks, quality tests, frontend verification and the unsigned desktop build. Dependency retrieval and advisory checks require network access. See [development setup](../docs/DEVELOPMENT.md).
 4. Run `node scripts/verify.mjs smoke` against that build in the [native test environment](../docs/DEVELOPMENT.md#native-smoke-checks). On Linux use the workflow's private network namespace and display setup. On Windows leave the test window in the foreground.
-5. For an owner walkthrough on Windows, start `target/debug/apb-desktop.exe`. Expect eight navigation buttons, no value entry and disabled operations. Tab to Settings and press Enter. From its heading press Shift+Tab twice and Space. Verify that Policy appears and its heading receives focus.
+5. For an owner walkthrough on Windows, start `target/debug/apb-desktop.exe`. In the [updated dashboard](APB-51.md), expect seven navigation buttons, no value entry and no desktop approval action. Filter activity by Atlas and restore All clients. Tab to Settings and press Enter. From its heading press Shift+Tab twice and Space. Verify that Policy appears and its heading receives focus.
 
 ## Evidence for review
 
@@ -29,7 +29,7 @@ On [the first integrated run](https://github.com/yoStoobie/agent-privacy-broker/
 
 ## Owner decision
 
-1. Confirm the [desktop stack and proposed Overview](../docs/adr/001-desktop-stack-and-native-ci.md) as the eighth view alongside the seven required screens.
+1. Confirm the [desktop stack and proposed Overview](../docs/adr/001-desktop-stack-and-native-ci.md) with seven sections and read-only approval status. The earlier three-host results predate APB-51.
 2. Review the [license](../docs/adr/008-license.md), [protocol](../docs/adr/013-fixture-contract.md) and [leakage limits](../docs/adr/014-m0-leakage.md), including the intentional fictional field on the form.
 3. Check the [requirement map](../docs/SRD.md#m0-verification-map) and [threat register and codemap](../docs/ARCHITECTURE.md). Review the conflicting Windows worker results and obtain independent security review. Record the M0 decision against the reviewed revision. Keep M0 open for failed checks or missing required evidence.
 
