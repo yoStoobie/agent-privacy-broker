@@ -1,10 +1,18 @@
 # Agent Privacy Broker (working title)
 
-**Let agents use private data without handing it to the model.**
+**Can an agent request an operation while the owner keeps the underlying value out of the conversation?**
 
-Status: design-stage, experimental; no implementation, audit, or production-security claim yet. Do not enter real credentials or personal data into prototypes.
+**M0 foundation work is underway. Use synthetic data only.** There is no supported release or independent audit. Never enter real credentials, identifiers or documents in a prototype.
 
-Agent Privacy Broker is proposed as a standalone, local-first desktop application for Windows, Linux and macOS. AI clients request a constrained operation against an opaque reference; the broker checks policy, obtains user approval and executes the operation through a trusted adapter. The model receives an outcome, not the underlying value. The design now requires cryptographic agility, post-quantum hybrid key-establishment testing, and a managed encrypted folder vault with native Windows File Explorer, macOS Finder and Linux file-manager integration (optional unlocked native mount after review). These are planned features, not implemented assurances. Planned local document ingestion extracts candidate private fields from PDFs, images, Markdown, text and DOCX for owner review and encrypted vault storage; no raw documents enter model context.
+The proposed desktop broker would check policy and ask the owner to approve a specific action. An agent would refer to a field by an opaque ID and receive a status receipt. The first milestone covers a development preview, local fixtures and contract tests. The vault, approvals, managed browser, API adapters, document extraction and encrypted folders are planned work.
+
+| Native target | Foundation evidence |
+|---|---|
+| Windows 11 x64 | Build and smoke checks pending |
+| Ubuntu 24.04 x64 | Build and Wayland/X11 checks pending |
+| macOS on Apple Silicon | Build and smoke checks pending |
+
+Other platforms remain unverified. See the [roadmap](ROADMAP.md) for each review gate and the [changelog](CHANGELOG.md) for changes.
 
 ## Start here
 
@@ -24,7 +32,7 @@ This protects the agent-facing interface, not an arbitrary compromised host, bro
 
 ## Contribute
 
-Design review, threat modeling and cross-platform test contributions welcome. Start with the requirements and open a public issue for non-sensitive design discussion. Do not post credentials, personal data, exploit payloads containing secrets, or unredacted diagnostic logs.
+Read the [contribution guide](CONTRIBUTING.md) before opening an issue or pull request. Use fictional examples only. Never post real data, credentials, raw diagnostics or vulnerability details. Follow the [private reporting process](SECURITY.md) for security concerns.
 
-License selection pending maintainer confirmation; Apache-2.0 is proposed. Until a license is added, do not assume permission to redistribute or modify the project.
+Licensed under the [Apache License, Version 2.0](LICENSE). See [ADR-008](docs/adr/008-license.md) for the decision.
 
