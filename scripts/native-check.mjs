@@ -5,7 +5,7 @@ import { homedir, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 
-const remoteCommand = 'set "CARGO_BUILD_JOBS=3" && node scripts/native-check.mjs && node scripts/native-smoke.mjs'
+const remoteCommand = 'set "CARGO_BUILD_JOBS=3" && node scripts/quality.mjs && node scripts/native-check.mjs && node scripts/native-smoke.mjs'
 const maxBundleBytes = 400_000
 const dist = 'apps/desktop/dist'
 
@@ -13,6 +13,7 @@ const pnpm = 'corepack pnpm'
 const buildStep = pnpm + ' --filter @apb/desktop build'
 
 const steps = [
+  'node scripts/advisories.mjs',
   pnpm + ' install --frozen-lockfile --ignore-scripts',
   'cargo fmt --all --check',
   pnpm + ' --filter @apb/desktop typecheck',

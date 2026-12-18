@@ -1,0 +1,75 @@
+name: Native preview
+on:
+  push:
+    branches: [dev, 'lyra/APB-7-*']
+  pull_request:
+    branches: [dev, main]
+
+permissions: {}
+
+jobs:
+  preview:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2025, ubuntu-24.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    env:
+      CARGO_BUILD_JOBS: '3'
+      COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - name: Provision Ubuntu 24.04 WebKit and GTK development files
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          source /etc/os-release
+          test "$ID:$VERSION_CODENAME" = ubuntu:noble
+          list="$RUNNER_TEMP/apb-ubuntu.list"
+          key=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+          for suite in noble noble-updates noble-security; do
+            echo "deb [signed-by=$key] https://archive.ubuntu.com/ubuntu $suite main universe" >> "$list"
+          done
+          opts=(-o "Dir::Etc::sourcelist=$list" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${opts[@]}" update --error-on=any
+          dpkg-query -W > "$RUNNER_TEMP/before"
+          sudo apt-get "${opts[@]}" install --no-install-recommends --no-remove -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          dpkg-query -W > "$RUNNER_TEMP/after"
+          export LC_ALL=C
+          comm -13 <(sort "$RUNNER_TEMP/before") <(sort "$RUNNER_TEMP/after")
+          pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
+      - name: Check out the public commit without credentials
+        shell: bash
+        run: |
+          set -eu
+          git init --quiet
+          git config core.autocrlf false
+          git -c credential.helper= fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select the preinstalled Node 24 toolchain
+        shell: bash
+        run: |
+          set -eu
+          cache="$RUNNER_TOOL_CACHE"
+          if [[ "$RUNNER_OS" == Windows ]]; then cache="$(cygpath -u "$cache")"; fi
+          for dir in "$cache"/node/24.*/*; do
+            if [[ -x "$dir/bin/node" ]]; then echo "$dir/bin" >> "$GITHUB_PATH"; exit 0; fi
+            if [[ -f "$dir/node.exe" ]]; then cygpath -w "$dir" >> "$GITHUB_PATH"; exit 0; fi
+          done
+          exit 1
+      - name: Check source, reviewed pins and negative controls
+        shell: bash
+        run: |
+          set -eu
+          node --version
+          corepack --version
+          rustc --version
+          cargo --version
+          if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
+          node scripts/source-check.mjs
+          node scripts/quality.mjs
+      - name: Verify, test and build without signing
+        run: node scripts/native-check.mjs
