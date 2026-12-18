@@ -34,6 +34,8 @@ For dependency changes, inspect the exact archives, source identities, signature
 
 Use `APB_QA_TICKET` and optionally `APB_QA_WORKER` to send native work to Windows QA. The coverage gate in `scripts/quality.mjs` measures the source and dependency scanners with Node's built-in runner. Other scripts, React and Rust have separate tests and require separate coverage evidence. CI checks out the public Git commit by SHA with no token permissions, selects a preinstalled Node 24 toolchain and runs negative controls before the native build. No external action, signing, upload or release step is configured.
 
+The owner approved a narrow exception for the disposable GitHub Ubuntu 24.04 runner. Its GTK and WebKit development packages and required dependencies come from signed Ubuntu Noble repositories. CI records package version changes. This exception excludes persistent QA workers and all application dependencies.
+
 Keep CodeBaseIQ local. Validate `.codebaseiq.json` and inspect `codebaseiq doctor`, `codebaseiq refs App`, `codebaseiq refs main` and `codebaseiq diff-impact --base origin/dev --json`. Rust indexing may launch Cargo compilation. Use a prepared build host for fresh indexes and deep health checks. Check changed paths directly when compiler coverage is partial.
 
 ## Journal entry

@@ -20,6 +20,26 @@ jobs:
       COREPACK_ENABLE_DOWNLOAD_PROMPT: '0'
       GIT_TERMINAL_PROMPT: '0'
     steps:
+      - name: Provision Ubuntu 24.04 WebKit and GTK development files
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          set -euo pipefail
+          source /etc/os-release
+          test "$ID:$VERSION_CODENAME" = ubuntu:noble
+          list="$RUNNER_TEMP/apb-ubuntu.list"
+          key=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+          for suite in noble noble-updates noble-security; do
+            echo "deb [signed-by=$key] https://archive.ubuntu.com/ubuntu $suite main universe" >> "$list"
+          done
+          opts=(-o "Dir::Etc::sourcelist=$list" -o Dir::Etc::sourceparts=-)
+          sudo apt-get "${opts[@]}" update --error-on=any
+          dpkg-query -W > "$RUNNER_TEMP/before"
+          sudo apt-get "${opts[@]}" install --no-install-recommends --no-remove -y libwebkit2gtk-4.1-dev libgtk-3-dev
+          dpkg-query -W > "$RUNNER_TEMP/after"
+          export LC_ALL=C
+          comm -13 <(sort "$RUNNER_TEMP/before") <(sort "$RUNNER_TEMP/after")
+          pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
       - name: Check out the public commit without credentials
         shell: bash
         run: |
@@ -51,8 +71,5 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
           node scripts/source-check.mjs
           node scripts/quality.mjs
-      - name: Verify native prerequisites
-        if: runner.os == 'Linux'
-        run: pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
       - name: Verify, test and build without signing
         run: node scripts/native-check.mjs
