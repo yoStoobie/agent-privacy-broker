@@ -33,7 +33,7 @@ Potential product name: Agent Privacy Broker (working title); repo slug agent-pr
 
 ## Open-source governance
 
-Recommend Apache-2.0 for permissive contribution with express patent grant; MIT simpler alternative; AGPL-3.0 if hosted modifications must remain available (seek license advice if needed). Choose before accepting contributions/releasing code and include full canonical text, copyright/NOTICE if appropriate. Do not imply open-source license until selected. Public repository visibility alone does not grant an open-source license. Use DCO or lightweight contributor process after decision.
+The owner selected [Apache-2.0](../LICENSE). See [ADR-008](adr/008-license.md) and the [contribution guide](../CONTRIBUTING.md). The following launch ideas require separate approval.
 
 README front page: one sentence, demo, architecture, platform matrix, status, limitations, quickstart after real code exists, roadmap, security policy, contribution instructions. Avoid badges for unverified tests/security. Enable issues, discussions, private security reporting, branch protection, reviewed PRs, secret scanning and dependency updates. Label good-first-issue, security-review, platform, adapter, documentation, roadmap. Never store real secrets, vaults, local configs, personal screenshots, signing keys, unpublished vulnerability details or customer data in Git. Pre-commit and CI scans; if secret leaks rotate immediately, then clean history as needed.
 
@@ -52,4 +52,4 @@ Track opt-in metrics: GitHub stars, unique contributors, issues closed, reproduc
 
 ## Decision log
 
-Proposed working name, Tauri/Rust stack, Apache-2.0 recommendation, and local-first synthetic-only preview are design decisions made for this package, not confirmed user decisions. External real-data readiness must be separately approved and reviewed.
+The license decision is recorded in ADR-008. The working name and stack remain proposals. All preview work is synthetic only. External real-data readiness must be separately approved and reviewed.

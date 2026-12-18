@@ -6,7 +6,7 @@ Design-only baseline, 2026-12-18. Estimates for one experienced developer using 
 
 ```
 agent-privacy-broker/
-  README.md  AGENTS.md  SECURITY.md  LICENSE (after decision)
+  README.md  AGENTS.md  SECURITY.md  LICENSE  CONTRIBUTING.md  ROADMAP.md  CHANGELOG.md
   docs/ SRD.md ARCHITECTURE.md IMPLEMENTATION.md RESEARCH-AND-LAUNCH.md adr/
   apps/desktop/                 # Tauri + React
   crates/
@@ -116,6 +116,7 @@ Preview ~15–23 weeks, subject to platform and reviewer availability. Paralleli
 
 | Suite | Cases | Requirements |
 |---|---|---|
+| [Contribution review](../CONTRIBUTING.md) | Compare LICENSE with [ADR-008](adr/008-license.md), resolve local links, inspect issue and PR warnings, check private disclosure and release claims | NFR-08/09/10 (governance only) |
 | vault unit/integration | unique nonce generation, tamper, wrong password, lock/unlock, CRUD versioning, DB/WAL scan | FR-001/002; NFR-01/02 |
 | identity/policy | unpaired/revoked client, cross-client poll, forbidden ref, wildcard reject, expiry, rate cap | FR-003–008/013 |
 | transactional | concurrent grants, consume before effect, restart/unknown, stale policy, duplicate request | FR-006/008/013 |
