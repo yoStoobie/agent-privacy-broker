@@ -1,0 +1,18 @@
+{
+  "integrationBranch": "dev",
+  "releaseBranch": "main",
+  "branchPrefix": "lyra",
+  "worktreeRoot": "../agent-privacy-broker-worktrees",
+  "lanes": {
+    "ticket": { "command": "node scripts/verify.mjs ticket" },
+    "full": { "command": "node scripts/verify.mjs full" },
+    "smoke": { "command": "node scripts/verify.mjs smoke" }
+  },
+  "qa": {
+    "scope": "offload"
+  },
+  "worktree": {
+    "bootstrap": [],
+    "copy": []
+  }
+}

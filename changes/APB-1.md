@@ -1,0 +1,1 @@
+APB-1 · Routed sprint work through dev, added scoped verification and documented protected review paths. This reduces accidental promotion risk. Hotfix delivery remains blocked. No application privileges changed.
