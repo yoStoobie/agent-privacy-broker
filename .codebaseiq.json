@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 2,
+  "languages": ["rust", "typescript"],
+  "indexerConcurrency": 1,
+  "entryRoots": {
+    "pathPrefixes": ["apps/desktop/src/main.tsx", "apps/desktop/src-tauri/src/main.rs", "apps/desktop/src-tauri/build.rs"]
+  }
+}

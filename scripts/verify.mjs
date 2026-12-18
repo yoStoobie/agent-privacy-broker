@@ -74,13 +74,21 @@ const changed = lane === 'ticket' ? [
 ].filter(Boolean) : []
 requireCheck(lane !== 'ticket' || changed.length, 'No ticket changes found')
 const affected = pattern => lane !== 'ticket' || changed.some(path => pattern.test(path))
+const native = affected(/^(apps\/|crates\/|Cargo\.|pnpm-|package\.json|\.github\/workflows\/|scripts\/native-)/)
+if (lane !== 'smoke') {
+  run('scripts/source-check.mjs', process.execPath)
+  run('scripts/dependency-check.mjs', process.execPath)
+  if (!(native && process.env.APB_QA_TICKET) && affected(/^(tests\/quality\/|scripts\/(source-check|dependency-|verify|quality|install-hook|advisories)|\.github\/workflows\/)/)) {
+    run('scripts/quality.mjs', process.execPath)
+  }
+}
 if (affected(/^(LICENSE|README|SECURITY|CONTRIBUTING|ROADMAP|CHANGELOG|\.github\/(ISSUE|PULL)|docs\/(adr\/008|IMPLEMENTATION|RESEARCH))/)) governance()
 if (affected(/^(schemas|tests\/contract|fixtures)\//)) run('tests/contract/verify.ps1', 'pwsh', '-NoProfile', '-File')
 for (const fixture of ['demo-site', 'mock-api']) {
   if (affected(new RegExp('^fixtures/' + fixture + '/'))) run('fixtures/' + fixture + '/test.mjs', process.execPath, '--test')
 }
 if (lane !== 'smoke' && affected(/^tests\/security\//)) run('tests/security/test.mjs', process.execPath, '--test')
-if (affected(/^(apps\/|crates\/|Cargo\.|pnpm-|package\.json|\.github\/workflows\/|scripts\/native-)/)) {
+if (native) {
   run(lane === 'smoke' ? 'scripts/native-smoke.mjs' : 'scripts/native-check.mjs', process.execPath)
 }
 console.log(lane + ' checks passed')
