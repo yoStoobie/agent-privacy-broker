@@ -1,8 +1,8 @@
 import os
-import re
+import pty
 import subprocess
 import sys
-import tempfile
+import threading
 import time
 from pathlib import Path
 
@@ -70,10 +70,19 @@ def key(value):
     subprocess.run(['xdotool', 'key', value], check=True, timeout=3)
 
 
-def speech():
-    if not log.exists():
-        return ''
-    return '\n'.join(re.findall(r'SPEECH OUTPUT: ([^\n]+)', log.read_text(errors='replace')))
+def monitor():
+    with os.fdopen(master, errors='replace') as stream:
+        try:
+            for line in stream:
+                if 'ORCA: Starting Atspi main event loop' in line:
+                    ready.set()
+                if 'SPEECH OUTPUT:' in line:
+                    speaking.set()
+                    for name, event in announcements.items():
+                        if name in line.partition('SPEECH OUTPUT:')[2]:
+                            event.set()
+        except OSError:
+            return
 
 
 def stop(process):
@@ -87,35 +96,43 @@ def stop(process):
 
 
 quiet = dict(stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-with tempfile.TemporaryDirectory(dir='/dev/shm') as folder:
-    log = Path(folder) / 'speech.log'
-    reader = subprocess.Popen(['orca', '--debug', '--debug-file=' + str(log), '--enable=speech'], **quiet)
+ready = threading.Event()
+speaking = threading.Event()
+announcements = {name: threading.Event() for name in ['Settings', 'Policy']}
+master, slave = pty.openpty()
+reader = subprocess.Popen(['orca', '--debug', '--debug-file=' + os.ttyname(slave), '--enable=speech'], **quiet)
+threading.Thread(target=monitor, daemon=True).start()
+try:
+    wait_for(ready.is_set, 'reader event loop', 25)
+    print('Orca event loop ready', flush=True)
+    app = subprocess.Popen(['target/debug/apb-desktop'], **quiet)
     try:
-        wait_for(lambda: log.exists() and log.stat().st_size > 0, 'reader startup', 12)
-        app = subprocess.Popen(['target/debug/apb-desktop'], **quiet)
-        try:
-            window = wait_for(find_window, 'preview window', 12)
-            xdo('windowfocus', window)
-            wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, 'Overview'), 'AT-SPI navigation', 15)
-            print('X11 HighContrast preview exposed navigation to AT-SPI', flush=True)
-            for name in ['Overview', 'Setup', 'Vault', 'Clients', 'Audit', 'Policy', 'Settings']:
-                offset = len(speech())
-                key('Tab')
-                wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'Tab to ' + name)
-            wait_for(lambda: 'Settings' in speech()[offset:], 'Orca Settings announcement')
-            print('Orca announced Settings after Tab', flush=True)
-            key('Return')
-            wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Settings'), 'Settings heading')
-            for name in ['Settings', 'Policy']:
-                offset = len(speech())
-                key('shift+Tab')
-                wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'reverse Tab to ' + name)
-            wait_for(lambda: 'Policy' in speech()[offset:], 'Orca Policy announcement')
-            key('space')
-            wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Policy'), 'Policy heading')
-            print('X11 keyboard passed: seven buttons, Enter, Shift+Tab, Space and AT-SPI headings')
-            print('Orca generated speech for Settings and Policy')
-        finally:
-            stop(app)
+        window = wait_for(find_window, 'preview window', 12)
+        xdo('windowfocus', window)
+        wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, 'Overview'), 'AT-SPI navigation', 15)
+        print('X11 HighContrast preview exposed navigation to AT-SPI', flush=True)
+        for name in ['Overview', 'Setup', 'Vault', 'Clients', 'Audit', 'Policy', 'Settings']:
+            if name in announcements:
+                announcements[name].clear()
+            key('Tab')
+            wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'Tab to ' + name)
+        wait_for(speaking.is_set, 'first speech output')
+        wait_for(announcements['Settings'].is_set, 'Orca Settings announcement')
+        print('Orca announced Settings after Tab', flush=True)
+        key('Return')
+        wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Settings'), 'Settings heading')
+        for name in ['Settings', 'Policy']:
+            if name in announcements:
+                announcements[name].clear()
+            key('shift+Tab')
+            wait_for(lambda: accessible(pyatspi.ROLE_PUSH_BUTTON, name, True), 'reverse Tab to ' + name)
+        wait_for(announcements['Policy'].is_set, 'Orca Policy announcement')
+        key('space')
+        wait_for(lambda: accessible(pyatspi.ROLE_HEADING, 'Policy'), 'Policy heading')
+        print('X11 keyboard passed: seven buttons, Enter, Shift+Tab, Space and AT-SPI headings')
+        print('Orca generated speech for Settings and Policy')
     finally:
-        stop(reader)
+        stop(app)
+finally:
+    stop(reader)
+    os.close(slave)
