@@ -24,27 +24,26 @@ Decisions:
 - Eight views: an overview plus the seven FR-014 screens (setup, vault, clients, approval queue, audit, policy, settings). The sources do not name an eighth view, so the overview is an assumption for the owner to confirm. Each view carries a "Preview, unavailable" status. Selecting one changes content and moves focus to its heading.
 - The Tauri crates are used directly through `cargo`; `@tauri-apps/cli` and `@tauri-apps/api` are not needed because the preview has no IPC and no `tauri build` bundling.
 - Dependencies are limited to the stack plus test and lint tooling: vitest with jsdom and Testing Library, eslint with typescript-eslint and the jsx-a11y plugin. Each addition needs lockfile review and an advisory check before install. Release builds, signing and installers stay out of scope.
-- `scripts/native-check.mjs` runs formatting, type checking, lint, unit tests, the frontend build and size check, Clippy and the native debug build. On Windows `scripts/native-smoke.mjs` launches the binary with child-only resolver and proxy restrictions, checks its titled window and WebView2 helper, and samples non-loopback TCP connections. `scripts/native-keyboard.ps1` checks traversal of all eight buttons and focus after Enter on Settings. The probe requires an interactive desktop and stops if the preview loses the foreground. Space, screen reader use and high contrast require separate checks.
+- `scripts/native-check.mjs` runs formatting, type checking, lint, unit tests, the frontend build and size check, Clippy and the native debug build. The [smoke lane](../DEVELOPMENT.md#native-smoke-checks) uses a platform-specific window check. Process lifetime alone cannot satisfy the gate.
 
-### Native CI plan
+### Native CI and smoke scope
 
-| Job | Runner | Command | Status |
-| --- | --- | --- | --- |
-| native-check | windows-2025 (x64) | `node scripts/native-check.mjs` | planned |
-| native-check | ubuntu-24.04 with GTK and WebKit 4.1 | same | planned |
-| native-check | macos-15 (Apple Silicon) | same | planned |
-| native-smoke | Windows interactive desktop | `node scripts/native-smoke.mjs` | QA |
-| native-smoke | Ubuntu and macOS | Require platform-specific UI and connectivity checks | open |
+| Target | Native signal | Connectivity check |
+| --- | --- | --- |
+| Windows x64 | Titled WebView2 window, all eight buttons in Tab order, Enter on Settings, Shift+Tab and Space on Policy. Require the preview in the foreground before every key. | Sample TCP across the process tree with resolver and proxy restrictions on the child |
+| Ubuntu 24.04 x64 on X11 | Viewable Xvfb window with expected PID, size and title plus WebKit web process | Run the app and fixture lane in a network namespace with only loopback |
+| Ubuntu 24.04 x64 on Wayland | Match the titled top-level surface to a configure acknowledgement, buffer attachment and commit under Weston with no X display. Require a WebKit web process. | Same isolated namespace as X11 |
+| macOS 15 arm64 | Match the executable and PID to a stable on-screen window. Compare title when available. [Apple documents title redaction](https://developer.apple.com/videos/play/wwdc2019/701/). | Sample IP descriptors for the preview process |
 
 Use the [hosted runner matrix](https://docs.github.com/en/actions/reference/runners/github-hosted-runners) and check [Tauri prerequisites](https://v2.tauri.app/start/prerequisites/) on each target. Pin any third-party actions to reviewed commit hashes. Keep build jobs free of signing credentials and release steps. Record Wayland and X11 coverage separately. See APB-7 for CI implementation.
 
 ## Security consequences and residual risks
 
-The webview has no configured IPC capabilities. CSP restricts content and connections. Neither CSP nor simulated connectivity loss isolates the process. The Windows probe can miss short connections, UDP and DNS. Verify physical disconnection separately. Other platforms can report process lifetime only when explicitly requested.
+The webview has no configured IPC capabilities. CSP restricts content and connections. The Windows probe can miss short connections, UDP and DNS. macOS WebKit services run separately and fall outside the descriptor sample. Linux isolation applies to network interfaces in the test namespace. The host stays online. These checks do not simulate unplugging a physical adapter. Wayland protocol events are evaluated in memory and discarded. No screenshots, raw window lists or traces are published.
 
 ## Verification, platform gaps and review
 
-Run the Windows checks on a signed-in desktop worker. Ubuntu needs GTK, WebKit and a display. Apple Silicon requires a separate macOS runner. Require independent evidence for each claimed platform.
+Review the [M0 evidence](../../changes/APB-8.md) and exact revision before signing off. Native startup checks leave screen readers, high contrast, non-Windows keyboard navigation and the broader release matrix for separate validation.
 
 ## Rollback
 

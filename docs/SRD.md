@@ -127,10 +127,10 @@ The [review record](../changes/APB-8.md) links build and startup evidence. Each 
 | FR-011 | [Form](../fixtures/demo-site/test.mjs) and [API](../fixtures/mock-api/test.mjs) compare success and denial replies with fixed receipts | No client channel or cancellation engine |
 | FR-012 | [Leakage probes](../tests/security/test.mjs) check callback states, errors and process output | No persistent audit store |
 | FR-014 | [Desktop checks](../changes/APB-4.md) cover seven requested views and a proposed overview. Windows Tab and Enter checks exercise the native shell | No working approval or record controls. Other desktops and assistive technology need review |
-| FR-016 | Loopback binding, restrictive CSP, bundled assets and [Windows startup probe](../scripts/native-smoke.mjs) | TCP sampling under simulated connectivity loss cannot prove isolation |
+| FR-016 | Loopback binding, restrictive CSP, bundled assets and [native probes](../scripts/native-smoke.mjs). Linux runs the smoke lane with loopback as its only network interface | Windows uses simulated connectivity loss. macOS socket sampling excludes separate WebKit services |
 | NFR-01 | [Seeded controls](../tests/security/test.mjs) require clean channels to pass and raw and transformed leaks to fail without disclosing matches | [ADR-014](adr/014-m0-leakage.md) lists tested forms and exclusions |
 | NFR-03 | [Boundary review](ARCHITECTURE.md#2a-m0-as-built-view) and static inspection of the empty command surface | Same-user isolation untested |
-| NFR-06 | [Native matrix](../.github/workflows/native.yml) and Windows interactive QA | Ubuntu Wayland and X11, macOS interactive checks and the release OS matrix remain open |
+| NFR-06 | [Native matrix](../.github/workflows/native.yml), Windows interactive QA, X11 and Wayland window mapping, and macOS on-screen window stability | Non-Windows native keyboard tests, assistive technology and the release OS matrix remain open |
 | NFR-12 | [Verification lanes](DEVELOPMENT.md) use synthetic fixtures with ephemeral loopback ports | Dependency acquisition and advisory checks need network access. Runtime fixtures use loopback only |
 
 ## 7. Release acceptance
