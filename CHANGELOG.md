@@ -2,4 +2,11 @@
 
 ## Unreleased
 
+- [APB-8](changes/APB-8.md) · Added checks for synthetic markers in fixture outputs and consolidated M0 evidence for owner review. The native CI matrix now runs the full verification lane.
+- [APB-7](changes/APB-7.md) · Added source, dependency, coverage and native build checks.
+- [APB-5](changes/APB-5.md) and [APB-6](changes/APB-6.md) · Added two loopback fixtures with fixed receipts.
+- [APB-4](changes/APB-4.md) · Added the offline desktop design preview. Actions remain unavailable.
+- [APB-3](changes/APB-3.md) · Defined synthetic request, capability and receipt schemas and negative cases.
+
 - APB-2 · Recorded the Apache-2.0 decision, contribution rules and review gates. Added public submission warnings and a private disclosure process to reduce accidental exposure. No runtime or platform support changes.
+- [APB-1](changes/APB-1.md) · Separated ticket integration from owner-controlled promotion and defined verification commands.

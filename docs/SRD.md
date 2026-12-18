@@ -1,6 +1,6 @@
 # Software requirements document — v0.2 design baseline
 
-Date: 2026-12-18 | Working title: Agent Privacy Broker (APB) | Status: proposed, not built
+Date: 2026-12-18 | Working title: Agent Privacy Broker (APB) | Status: M0 scaffold under review
 
 ## 1. Purpose and stakeholders
 
@@ -116,6 +116,22 @@ Owner may select whole folders or files via native Windows File Explorer, macOS 
 | NFR-14 | P0/P1 | Measure import throughput/memory/file counts and mount usability on Windows 11, Ubuntu 24.04 and supported macOS CPU/OS matrix; prevent data loss in tests, preserve originals, and clearly report cache/preview/indexing/same-user limits. |
 
 M4B required for synthetic preview and integration; M6 adds vetted mounted mode. Secure broker-only mode remains default. Files dropped into a native mount while unlocked are encrypted at rest by the supported backend, but host applications may cache plaintext, copy data, create backups or access it with same-user privileges. Explicitly exclude OS-wide protection, full disk encryption, and protection of originals outside the encrypted store.
+
+## M0 verification map
+
+The [review record](../changes/APB-8.md) links build and startup evidence. Each row describes partial evidence for a future product requirement. No real data is permitted.
+
+| Requirement | M0 check | Remaining boundary |
+|---|---|---|
+| FR-005 | [Contract cases](../tests/contract/verify.ps1) reject unlisted fields, malformed intents and unsupported versions | No authenticated policy engine |
+| FR-011 | [Form](../fixtures/demo-site/test.mjs) and [API](../fixtures/mock-api/test.mjs) compare success and denial replies with fixed receipts | No client channel or cancellation engine |
+| FR-012 | [Leakage probes](../tests/security/test.mjs) check callback states, errors and process output | No persistent audit store |
+| FR-014 | [Desktop checks](../changes/APB-4.md) cover seven requested views and a proposed overview. Windows Tab and Enter checks exercise the native shell | No working approval or record controls. Other desktops and assistive technology need review |
+| FR-016 | Loopback binding, restrictive CSP, bundled assets and [Windows startup probe](../scripts/native-smoke.mjs) | TCP sampling under simulated connectivity loss cannot prove isolation |
+| NFR-01 | [Seeded controls](../tests/security/test.mjs) require clean channels to pass and raw and transformed leaks to fail without disclosing matches | [ADR-014](adr/014-m0-leakage.md) lists tested forms and exclusions |
+| NFR-03 | [Boundary review](ARCHITECTURE.md#2a-m0-as-built-view) and static inspection of the empty command surface | Same-user isolation untested |
+| NFR-06 | [Native matrix](../.github/workflows/native.yml) and Windows interactive QA | Ubuntu Wayland and X11, macOS interactive checks and the release OS matrix remain open |
+| NFR-12 | [Verification lanes](DEVELOPMENT.md) use synthetic fixtures with ephemeral loopback ports | Dependency acquisition and advisory checks need network access. Runtime fixtures use loopback only |
 
 ## 7. Release acceptance
 
