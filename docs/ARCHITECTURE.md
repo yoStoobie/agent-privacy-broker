@@ -133,6 +133,10 @@ Owner registers schema-controlled operation, fixed HTTPS host/port/path/method, 
 
 Do native CI jobs and install/uninstall tests, not just cross-compile. Lock handling, file permissions, keyring availability and native messaging paths vary. ARM64 Windows/Linux later, clearly tracked. No global accessibility hooks or arbitrary OS input injection in MVP.
 
+## 11A. Document ingestion boundary
+
+See [Document ingestion and OCR](DOCUMENT-INGESTION.md) for normative dataflow, format support, isolated local parser/renderer/OCR workers, candidate review, encrypted storage, resource caps and leakage/security tests. Import is an owner-only trust surface; workers have no network or vault keys. No raw document text, images, snippets or candidate values reach MCP. Add ADR-010 for parser/OCR dependencies, sandbox feasibility and cross-platform native distribution. Restrict or disable unsafe format handling if isolation fails. Do not confuse direct text parsing with OCR.
+
 ## 12. Architecture decision records to ratify
 
 ADR-001 Tauri/Rust and workspace layout; ADR-002 vetted crypto/KDF/record format and review; ADR-003 transport/pairing and threat boundaries; ADR-004 managed browser vs extension; ADR-005 status-only API adapters; ADR-006 cross-platform key store/packaging; ADR-007 release and code signing; ADR-008 license; ADR-009 future stronger agent isolation. Each includes options, rationale, security consequences, status, rollback and owner. Dependency versions and exact library selections must be reviewed at kickoff; no invented claims of compatibility.
