@@ -10,7 +10,7 @@ agent-privacy-broker/
   docs/ SRD.md ARCHITECTURE.md IMPLEMENTATION.md RESEARCH-AND-LAUNCH.md adr/
   apps/desktop/                 # Tauri + React
   crates/
-    protocol/ broker/ policy/ vault/ platform/ audit/
+    protocol/ broker/ policy/ vault/ platform/ audit/ crypto-provider/ file-vault/ explorer-integration/
     mcp-bridge/ executor/ browser-worker/ cli/
   fixtures/demo-site/            # synthetic-only local server
   fixtures/mock-api/             # synthetic-only network fixture
@@ -30,15 +30,17 @@ Use a monorepo, Rust cargo workspace and pnpm for UI. Pin stable toolchains foll
 |---|---:|---|
 | M0 foundations | 1 week | Public design review, license decision, workspace/CI, runnable fixture, threat model and ADR draft |
 | M1 local vault & UI | 2 weeks | Synthetic records, encrypted persistence, locking, owner UI, key store feasibility |
+| M1A post-quantum and crypto agility | 1–3 weeks | Versioned crypto format, hybrid TLS fixture, signature fixture, tested provider |
 | M2 pairing/policy/MCP | 2 weeks | End-to-end approval and status-only synthetic mock operation; race/replay tests |
 | M3 managed browser | 2–3 weeks | Controlled demo fixture fill-and-submit, target binding, no agent browser access, leakage tests |
 | M4 API adapter | 1–2 weeks | Fixed operation fixture, credential injection, typed receipt, SSRF and echo tests |
 | M4A document ingestion & OCR | 2–4 weeks | Local synthetic file imports, candidate review, encrypted promotion and security tests |
+| M4B encrypted folders / native explorer import | 2–4 weeks | Managed encrypted folders, owner-only native file manager integration |
 | M5 preview distribution | 2 weeks | 3 OS smoke tests, test-only packages, public demo, docs and known limitations |
 | M6 beta hardening | 4–8+ weeks | Backup/recovery, vetted external adapters, isolation validation, signed builds, review |
 | M7 real-data release | TBD | Independent assessment, remediation, incident drills, maintainer sign-off |
 
-Preview ~12–16 weeks, subject to platform and reviewer availability. Parallelizable UI/testing work can reduce elapsed time but not security gates. Independent review and signing arrangements may extend beta.
+Preview ~15–23 weeks, subject to platform and reviewer availability. Parallelizable UI/testing work can reduce elapsed time but not security gates. Independent review and signing arrangements may extend beta.
 
 ### M0 — Foundation
 - M0.1 Ratify project name, license, repo ownership, governance; create public main branch with README, SECURITY, AGENTS, docs; use issue templates with no-secret warning.
@@ -53,6 +55,13 @@ Preview ~12–16 weeks, subject to platform and reviewer availability. Paralleli
 - M1.3 UI: onboarding, vault list/form, lock indicator, queue empty state, accessibility labels; no value preview by default, no secret in notifications.
 - M1.4 Add privacy-safe audit and retention. Test restart, wrong password, tamper, locked and crash path; scan DB/WAL/temp/logs.
 - Exit: FR-001/002/012/014, NFR-01/02/04; reviewed vault ADR; synthetic only.
+
+### M1A — Post-quantum cryptography and crypto agility (new required gate)
+- M1A.1 ADR-011: inventory algorithms and use cases, current NIST errata, RFC 10024, vetted provider candidates, licensing, native builds, security review and benchmark. No homegrown primitive/combiners; keep offline mode.
+- M1A.2 Build closed crypto suite registry, authenticated format/version headers, key purpose+version abstractions, AEAD and KDF test vectors, strict rejection of unknown/disabled suites and no downgrade. Integrate vault/backup/file envelope versioning before M2.
+- M1A.3 Synthetic isolated hybrid TLS 1.3 X25519MLKEM768 interoperability harness with peer authentication, negotiation assertions, negative tests for downgrade, malformed/oversized input, untrusted peer and provider absence. Verify supported OS; no public listener.
+- M1A.4 Test ML-DSA-65 signing/verification of synthetic manifest fixture with vetted library; tamper, wrong key, unknown signature, and version tests. Production trust-root and native signing work remains M6.
+- M1A.5 Document crypto inventory, provider status and benchmark, secret/canary tests and migration design. Exit FR-034–037, NFR-13 preview subset. Do not label entire product quantum-safe. Gate M2. If provider not viable, stop for maintainer decision rather than fake compatibility.
 
 ### M2 — Identity, policy, approvals, MCP
 - M2.1 Distinct IPC endpoints; per-client pairing/revocation; ACL/peer checks, anti-replay and rate limiter.
@@ -78,6 +87,13 @@ Preview ~12–16 weeks, subject to platform and reviewer availability. Paralleli
 - Implement the five sequential tickets and requirements FR-025–031 in [DOCUMENT-INGESTION.md](DOCUMENT-INGESTION.md). Owner-only local PDF (native text/raster OCR), images, MD/TXT and DOCX import with reviewed candidates; no document reads via MCP.
 - Exit: verified native cross-platform synthetic tests, parser limits/sandbox, no network or plaintext leakage, provenance, lock/cancel and owner-confirmed vault promotion. Do not begin M5 until this gate passes. Real data remains unsupported.
 
+### M4B — Managed encrypted folders and native file explorers (new required gate)
+- M4B.1 ADR-012 threat model, reviewed file-encryption/streaming and hierarchy format, cryptographic chunk integrity and safe import source handle/containment. Define supported local folders, quota, unsupported reparse/symlink/special paths, owner-confirmed import and mode separation.
+- M4B.2 Implement recursive bounded streaming import, encrypted names/manifests, versioning, duplicates/conflicts, cancel + ciphertext rollback, integrity verification and preserve originals. Synthetic file/folder fixture suite; no in-place encryption or source deletion.
+- M4B.3 Native file picker, drag/drop and shell import actions: File Explorer context command, Finder Quick Action/Services and GNOME Files action. Test supported OS with explicit capability matrix and safe paths/quoting; no expensive shell extension work or privileged driver.
+- M4B.4 Trusted owner collection browser, encrypted file/folder lifecycle, selected supported document OCR entry, policy metadata scoping and no MCP read/export/list-all. Test locked state, revoked ref, raw file/path leakage, storage full, interrupted import, Unicode/deep tree, malicious junction/symlink. 
+- Exit FR-042–045 and NFR-14 preview subset; safe broker-only encrypted folders, no mounted-mode claim. M5 demo native file-manager import on all verified platforms.
+
 ### M5 — Preview packaging and community demo
 - M5.1 OS artifacts Windows MSI/NSIS, macOS DMG, Linux deb/AppImage with documented preview signing status. Do not distribute unsigned binaries as production.
 - M5.2 Native manual smoke: install, onboarding, lock, pairing, approve, revoke, audit, uninstall; no admin rights for runtime where possible.
@@ -89,6 +105,12 @@ Preview ~12–16 weeks, subject to platform and reviewer availability. Paralleli
 - Encrypt backup format, restoration on fresh installs and migration tests; owner-only export; OS key wrapping and downgrade handling.
 - Stronger isolation prototypes (separate user, sandbox or VM) and explicit supported threat models per OS. External browser/API registered adapters; limited session observation. Review destination and field-binding UX; distinct submit grants for high-impact action.
 - Signing/notarization, verified updates, release provenance, security review, red-team test, incident response rehearsal, remediation. Enable real-data mode only after independent review and documented acceptance of residual risks. No automatic compliance claims.
+
+
+### M6 extension — Production crypto and optional native mounted vault
+- Implement FR-038–040: transactional key rewrap/re-encrypt, restore/rotation and rollback tests; hybrid authenticated transport where broker controls both endpoints (remote feature remains disabled until separate review); actual handshake status; policy blocks required hybrid if unsupported; ML-DSA + conventional artifact manifest verification and native code signing.
+- Implement FR-046–048: evaluate WinFsp, macFUSE/FSKit and FUSE3 with signed/legal distribution feasibility; owner-only read-only mount prototype then safe write/rename/lock, native Explorer/Finder/Linux test, cache/thumbnail/index testing, crash-open-handle and disk-full recovery. Consent for runtime dependencies, no silent installs. Explicitly warn unlocked volumes may be read by same-user processes; require verified separate agent identity/sandbox for stronger protection. Disable mount on unverified platforms; continue broker-only mode. Review cryptographic file format and filesystem integration independently.
+- M7 includes PQC, crypto agility and file-vault threat review, penetration test and platform evidence; no real-data release or "quantum-proof" claim before approval.
 
 ## 3. Test plan and traceability
 
@@ -102,6 +124,8 @@ Preview ~12–16 weeks, subject to platform and reviewer availability. Paralleli
 | leakage | scan tool traffic, logs, captured intentional test artifacts, DB/WAL, crash reports, UI test snapshots for synthetic unique canaries; raw/encoded variants | NFR-01; FR-012 |
 | desktop | screen reader labels, keyboard, deny and cancel, lock on idle/session, native UI smoke | FR-014; NFR-06/07 |
 | transport | malformed/oversized MCP messages, status-only schema, no debug stdout, pairing challenge replay | FR-015; NFR-02 |
+| post-quantum | AEAD/KEM/signature vectors, hybrid TLS peer/group verification, downgrade, suite tamper, migration and provider absence | FR-034–041; NFR-13 |
+| folder vault | native picker/context action, hierarchy/Unicode, symlink/junction, disk-full/cancel, plaintext scan, encrypted restore, mount/lock/open handles | FR-042–048; NFR-14 |
 | recovery & supply chain | restore/tamper, signed update refusal, migration, dependency audit, SBOM, release verification | FR-017/018/022; NFR-08/09/11 |
 
 Add tests first for trust boundaries, property/fuzz tests for parsers and state machine, fixture-only end-to-end test, redacted security test report. CI: rustfmt/clippy/cargo test; UI lint/typecheck/test; schema validation; dependency audit, license scan, secret scanning; pinned CI steps with least permissions and no release secrets on PRs. Use OS native runners, manual VM/device follow-up. Security scans help but do not establish confidentiality.
