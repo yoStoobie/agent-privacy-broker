@@ -78,6 +78,10 @@ Client identity: internal client ID, credential fingerprint, pairing and revoke 
 
 MCP verbs: discover_capabilities, request_operation, get_operation_status, cancel_operation. Optional registered observation after beta separate from secret use. No read_secret or arbitrary fill/HTTP tool. Pairing, approvals, administration via distinct trusted UI surface, not MCP.
 
+## 6A. Local ingestion and OCR (scope addition)
+
+[Document ingestion and OCR requirements](DOCUMENT-INGESTION.md) are normative for preview (FR-025–031) and beta (FR-032–033). Owner-only local import supports digital/scanned/mixed PDF, PNG/JPEG/TIFF, Markdown/TXT, and DOCX text/tables. Extract candidate typed fields with provenance and require explicit owner review before encrypting selected values; no file or raw OCR output exposed via agent protocols. The preview remains synthetic-only; real documents require the same M7 independent assessment. M4A is required before M5. This is a scope expansion, not a completed capability.
+
 ## 7. Release acceptance
 
 Preview must pass entire P0 requirements and OS CI/smoke; synthetic-only demos; docs prominently warn pre-audit. Beta adds P1 requirements as applicable, packaging signatures and usable recovery. Real-data release requires independent threat review and penetration assessment on each supported platform, all critical/high security defects resolved or functionality disabled, documented residual risks, tested incident and update process, and explicit maintainer signoff. No "zero knowledge", "unhackable", or "guaranteed privacy" marketing.
