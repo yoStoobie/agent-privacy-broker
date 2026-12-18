@@ -34,14 +34,14 @@ Priority P0 is preview gate; P1 beta; P2 later. Every requirement has a verifica
 | FR-004 | P0 | Discover only explicitly allowed references and capabilities; no vault enumeration by default. | Cross-client access negative test. |
 | FR-005 | P0 | Accept bounded typed intent referencing an approved adapter, registered destination and operation; client-supplied purpose informational only. | Unknown adapter, URL, capability and malformed inputs fail. |
 | FR-006 | P0 | Queue requests with explicit immutable intent digest, client binding, expiration and state transitions. | Concurrent creation, idempotency, expiry tests. |
-| FR-007 | P0 | Approve/deny via trusted visible UI; display verified destination origin, operation, item label/category, client, session, expiry and consequences. Never ask model to approve itself. | No MCP approval method; mismatch and spoof tests. |
+| FR-007 | P0 | Approve or deny via a trusted owner control in the originating chat. Ignore chat text as authority. Fail closed without that control. Display verified destination origin, operation, item label/category, client, session, expiry and consequences. Never ask model to approve itself. | No MCP approval method; mismatch and spoof tests. |
 | FR-008 | P0 | Enforce deny-first policy and exact single-use grant; atomic consumption; revalidate immediately before execution. | Double use, revocation, rebind and TOCTOU tests. |
 | FR-009 | P0 | Broker-owned browser fixture fills only registered field, validates browser-observed document, frame and destination, performs defined operation; isolate from other clients. | Wrong host, frame, redirect, field and session denied. |
 | FR-010 | P0 | Broker-owned fixture API adapter injects credentials into registered request with method/path/schema bounds; sends only to approved endpoint. | Redirect, SSRF, injection and response echo cases. |
 | FR-011 | P0 | Expose request status, cancellation and receipts only, using strict output schema. No arbitrary downstream response body. | Canary not in any agent outputs including failures. |
 | FR-012 | P0 | Record audit metadata: event ID, time, opaque client/record/operation IDs, destination registration ID, decision and status. | Logs contain no field values, credentials, query strings or residual error content. |
 | FR-013 | P0 | Revoke client or grant; cancel pending operations; close or invalidate managed session where supported; disclose irreversible completed effects. | Revocation race and recovery tests. |
-| FR-014 | P0 | Provide desktop screens: setup, vault, clients, approval queue, audit, policy and settings; keyboard usable. | UI/manual test on all three OS families. |
+| FR-014 | P0 | Provide keyboard-accessible Overview, Setup, Vault, Clients, Audit, Policy and Settings. Overview shows vault status, connected clients, pending approval count and recent activity. Decisions stay in chat. | UI/manual test on all three OS families. |
 | FR-015 | P0 | Support local MCP stdio transport without secret exposure; provide a mock client and documented setup for tested clients. | MCP protocol contract and mock integration; actual client matrix labels verified/unverified. |
 | FR-016 | P0 | Do not enable telemetry or external service dependencies by default; no internet except explicit approved destinations (fixture loopback exception). | Network capture, offline run. |
 | FR-017 | P1 | Encrypted backup/export and restore with explicit owner consent, recovery instructions and migration/rollback checks. | Restore into fresh vault, detect tampering, lost-key behavior. |
@@ -63,7 +63,7 @@ Priority P0 is preview gate; P1 beta; P2 later. Every requirement has a verifica
 | NFR-04 Availability | No cloud required for local operation, unless approved external destination needs network. A locked/dead broker fails safe. No automatic replay after uncertain execution. |
 | NFR-05 Performance | Proposed benchmark: policy-only request validation p95 <100 ms and metadata listing p95 <200 ms with 1,000 synthetic records on reference machine; excludes user interaction and external service. Publish actual measured data. |
 | NFR-06 Portability | Windows 11 x64; Ubuntu 24.04 LTS x64 (Wayland and X11 smoke); macOS current and prior supported major versions at release, Apple Silicon and Intel where supported toolchain. Other OS/CPU combos explicitly unverified. |
-| NFR-07 UX/accessibility | Keyboard focus, accessible labels, screen reader/manual test, high-contrast state, unmistakable approval dialog and clear deny/cancel. No secret in notifications. |
+| NFR-07 UX/accessibility | Keyboard focus, accessible labels, screen reader/manual test, high-contrast state, unmistakable in-chat owner control and clear deny/cancel. No secret in notifications. |
 | NFR-08 Maintainability | Versioned protocol/schema, documented ADRs, lock files, reproducible test commands, migration rollback strategy, license and dependency checks. |
 | NFR-09 Supply chain | Protected releases, pinned CI actions, SBOM, vulnerability reviews, signatures and notarization where applicable; fail closed on update verification. |
 | NFR-10 Privacy | No cloud telemetry by default; minimize metadata, configurable retention; privacy policy before distribution; no claim of HIPAA, PCI, GDPR or tax compliance without formal review. |
@@ -76,7 +76,7 @@ Owner record: id, opaque alias, kind (password, API token, identifier, text, fut
 
 Client identity: internal client ID, credential fingerprint, pairing and revoke time, scope, state. Request: id, client, operation reference/version, target registration/version, session/document binding, data ref/version, purpose, deadline, digest, state. Grant: request digest, client/session binding, allowed operation, expiry, policy version, atomic consumed/revoked status. Receipt: request ID, terminal outcome, reason enum, audit correlation ID; never echo arbitrary user input or service error. Audit: identifiers only, minimized retention default 30 days (proposal). Owner may delete audit; do not claim immutability.
 
-MCP verbs: discover_capabilities, request_operation, get_operation_status, cancel_operation. Optional registered observation after beta separate from secret use. No read_secret or arbitrary fill/HTTP tool. Pairing, approvals, administration via distinct trusted UI surface, not MCP.
+MCP verbs: discover_capabilities, request_operation, get_operation_status, cancel_operation. Optional registered observation after beta separate from secret use. No read_secret or arbitrary fill/HTTP tool. The desktop handles pairing and administration. Only the authenticated owner control in chat can approve an operation. MCP cannot approve.
 
 ## 6A. Local ingestion and OCR (scope addition)
 
@@ -126,7 +126,7 @@ The [review record](../changes/APB-8.md) links build and startup evidence. Each 
 | FR-005 | [Contract cases](../tests/contract/verify.ps1) reject unlisted fields, malformed intents and unsupported versions | No authenticated policy engine |
 | FR-011 | [Form](../fixtures/demo-site/test.mjs) and [API](../fixtures/mock-api/test.mjs) compare success and denial replies with fixed receipts | No client channel or cancellation engine |
 | FR-012 | [Leakage probes](../tests/security/test.mjs) check callback states, errors and process output | No persistent audit store |
-| FR-014 | [Desktop checks](../changes/APB-4.md) cover seven requested views and a proposed overview. Windows Tab and Enter checks exercise the native shell | No working approval or record controls. Other desktops and assistive technology need review |
+| FR-014 | [Dashboard checks](../changes/APB-51.md) cover synthetic status, client filtering and seven sections. Windows checks exercise keyboard navigation and heading focus | No live chat, approval or record operations. Other desktops and assistive technology need review |
 | FR-016 | Loopback binding, restrictive CSP, bundled assets and [native probes](../scripts/native-smoke.mjs). Linux runs the smoke lane with loopback as its only network interface | Windows uses simulated connectivity loss. macOS socket sampling excludes separate WebKit services |
 | NFR-01 | [Seeded controls](../tests/security/test.mjs) require clean channels to pass and raw and transformed leaks to fail without disclosing matches | [ADR-014](adr/014-m0-leakage.md) lists tested forms and exclusions |
 | NFR-03 | [Boundary review](ARCHITECTURE.md#2a-m0-as-built-view) and static inspection of the empty command surface | Same-user isolation untested |

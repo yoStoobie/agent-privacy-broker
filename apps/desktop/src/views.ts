@@ -5,14 +5,14 @@ export interface View {
   planned: string[]
 }
 
-export const PREVIEW_STATUS = 'Preview only: unavailable in this build'
+export const PREVIEW_STATUS = 'Synthetic data'
 
 export const views: View[] = [
   {
     id: 'overview',
     label: 'Overview',
-    summary: 'A design preview of the owner surface. It holds no data and performs no operations.',
-    planned: ['Scope of the current milestone', 'Known platform gaps'],
+    summary: 'Synthetic preview of vault and client activity.',
+    planned: [],
   },
   {
     id: 'setup',
@@ -31,12 +31,6 @@ export const views: View[] = [
     label: 'Clients',
     summary: 'Planned list of agent clients and their transport-bound identity.',
     planned: ['Pair a client', 'Revoke a client'],
-  },
-  {
-    id: 'approvals',
-    label: 'Approval queue',
-    summary: 'Planned owner decisions with exact destination and operation shown.',
-    planned: ['Approve once', 'Deny or cancel'],
   },
   {
     id: 'audit',
