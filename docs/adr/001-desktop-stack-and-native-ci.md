@@ -43,7 +43,7 @@ The webview has no configured IPC capabilities. CSP restricts content and connec
 
 ## Verification, platform gaps and review
 
-Review the [M0 evidence](../../changes/APB-8.md) and exact revision before signing off. Native startup checks leave screen readers, high contrast, non-Windows keyboard navigation and the broader release matrix for separate validation.
+Review the [M0 evidence](../../changes/APB-8.md) and exact revision before signing off. [APB-52](../../changes/APB-52.md) adds X11 keyboard and Orca checks in a private session, plus a separate macOS keyboard probe after ordinary startup. Only the disposable macOS runner links the AppKit test object. It sends events to the preview window and checks focus with fixed expressions. No input permission, runtime switch or bridge is added to the delivered app. Manual assistive technology review and the wider release matrix remain separate.
 
 ## Rollback
 

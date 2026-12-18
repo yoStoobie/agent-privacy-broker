@@ -75,7 +75,7 @@ describe('desktop preview', () => {
   it('filters only the activity list and restores all five events', () => {
     render(<App />)
     const filter = screen.getByRole('combobox', { name: 'Filter activity by client' })
-    const table = within(screen.getByRole('table'))
+    const table = within(screen.getByRole('table', { name: 'Recent activity' }))
     fireEvent.change(filter, { target: { value: 'Atlas' } })
     expect(table.getAllByText('Atlas')).toHaveLength(2)
     expect(table.queryByText('Orbit')).toBeNull()

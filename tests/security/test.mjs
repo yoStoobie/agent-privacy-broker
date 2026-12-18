@@ -27,7 +27,7 @@ function transforms(value) {
     base64: base64Parts(value),
     hex: bytes.toString('hex'),
     percent: [...bytes].map(byte => '%' + byte.toString(16).padStart(2, '0')).join(''),
-    reversed: [...value].reverse().join('')
+    reversed: [...value.toLowerCase()].reverse().join('')
   }
 }
 
@@ -39,7 +39,7 @@ function scan(sources, canaries) {
     if (generic.test(text)) found.push(label + ':pattern')
     for (const canary of canaries) {
       for (const [name, needles] of Object.entries(transforms(canary))) {
-        const hay = name === 'lower' || name === 'hex' || name === 'percent' ? text.toLowerCase() : text
+        const hay = name === 'lower' || name === 'reversed' || name === 'hex' || name === 'percent' ? text.toLowerCase() : text
         if ([needles].flat().some(needle => hay.includes(needle))) found.push(label + ':' + name)
       }
       if (compact.includes(squash(canary))) found.push(label + ':squashed')
@@ -76,11 +76,13 @@ function controls() {
   const seeds = {
     raw: canary,
     lower: canary.toLowerCase(),
+    upper: canary.toUpperCase(),
     base64: Buffer.from(canary).toString('base64'),
     base64url: Buffer.from(' ' + canary).toString('base64url'),
     hex: Buffer.from(canary).toString('hex'),
     percent: [...Buffer.from(canary)].map(byte => '%' + byte.toString(16).padStart(2, '0')).join(''),
     reversed: [...canary].reverse().join(''),
+    reversedLower: [...canary.toLowerCase()].reverse().join(''),
     separated: canary.split('').join('.')
   }
   for (const channel of Object.keys(clean)) {

@@ -161,6 +161,11 @@ title=$1
 status=0
 probe x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' || status=1
 
+access_home=$(mktemp -d "$XDG_RUNTIME_DIR/access.XXXXXXXX")
+HOME="$access_home" GDK_BACKEND=x11 XDG_SESSION_TYPE=x11 GTK_THEME=HighContrast \
+  xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' dbus-run-session -- \
+  /usr/bin/python3 -I scripts/native-orca.py "$title" || status=1
+
 export WAYLAND_DISPLAY="apb-wl-$$"
 weston --backend=headless --renderer=pixman --socket="$WAYLAND_DISPLAY" --no-config --idle-time=0 \
   --width=1280 --height=800 >/dev/null 2>&1 &

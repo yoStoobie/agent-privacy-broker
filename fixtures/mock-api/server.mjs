@@ -17,6 +17,7 @@ export async function startMockApi(log) {
       res.writeHead(receipt === success ? 200 : 403, {
         'Content-Type': 'application/json',
         'Cache-Control': 'no-store',
+        'X-Content-Type-Options': 'nosniff',
         Connection: 'close'
       })
       res.end(JSON.stringify(receipt))

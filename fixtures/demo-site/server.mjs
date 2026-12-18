@@ -39,7 +39,9 @@ export async function startDemoSite(log) {
 
     const validHeaders = req.headers.host === host + ':' + port &&
       !req.headers['transfer-encoding'] && !req.headers.expect &&
-      Object.values(req.headersDistinct).every(values => values.length === 1)
+      Object.entries(req.headersDistinct).every(([name, values]) => values.length === 1 &&
+        name !== 'forwarded' && !name.startsWith('x-forwarded-') &&
+        name !== 'authorization' && name !== 'proxy-authorization' && name !== 'cookie')
     if (req.method === 'GET' && req.url === formPath && validHeaders &&
         (req.headers.origin === undefined || req.headers.origin === origin) &&
         (req.headers['content-length'] ?? '0') === '0') {
