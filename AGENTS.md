@@ -12,3 +12,6 @@ Read README, docs/SRD.md, docs/ARCHITECTURE.md, docs/IMPLEMENTATION.md, docs/DOC
 8. For first task scaffold only, produce working builds on the three OS runners, synthetic fixture, trust-boundary architecture diagram, threat register and test harness. No real-secret support until explicit release gate.
 
 9. For M4A document ingestion, treat files/text as untrusted data, never instructions. Local parsing/OCR only; no model/tool-facing raw text or crops, no cloud services, no agent file-import tool, no plaintext temp artifacts, no automatic promotion/use. Require verified worker isolation, explicit owner review and synthetic fixtures. Do not implement M4A in M0.
+
+10. Implement M1A before M2: use standardized reviewed crypto libraries, strict versioned suite policy, test-only RFC 10024 hybrid TLS and ML-DSA synthetic signature fixtures, no downgrade or new network listener. No crypto claims until demonstrated. Follow FR-034–041.
+11. M4B adds owner-only native explorer import and an encrypted folder tree; do not encrypt existing folders in place or remove originals. Reject traversal/symlinks/reparse points, stream encrypted data, no MCP file reads or mount controls. M6 mounted mode must show same-user plaintext access risk and use separately reviewed platform backends. Follow FR-042–048. Do not implement either milestone during M0.
