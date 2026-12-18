@@ -36,11 +36,13 @@ jobs:
           sudo apt-get "${opts[@]}" update --error-on=any
           dpkg-query -W > "$RUNNER_TEMP/before"
           sudo apt-get "${opts[@]}" install --no-install-recommends --no-remove -y \
-            libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon
+            libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon \
+            orca at-spi2-core python3-gi python3-pyatspi speech-dispatcher speech-dispatcher-espeak-ng
           dpkg-query -W > "$RUNNER_TEMP/after"
           export LC_ALL=C
           comm -13 <(sort "$RUNNER_TEMP/before") <(sort "$RUNNER_TEMP/after")
-          dpkg-query -W libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon
+          dpkg-query -W libwebkit2gtk-4.1-dev libgtk-3-dev weston xvfb xauth xdotool x11-utils dbus-daemon \
+            orca at-spi2-core python3-gi python3-pyatspi speech-dispatcher speech-dispatcher-espeak-ng
           pkg-config --modversion webkit2gtk-4.1 gtk+-3.0
       - name: Check out the public commit without credentials
         shell: bash
@@ -77,6 +79,25 @@ jobs:
       - name: Exercise native desktop and fixture smoke checks
         if: runner.os != 'Linux'
         run: node scripts/verify.mjs smoke
+      - name: Exercise AppKit keyboard navigation in a CI-only relink
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          object="$RUNNER_TEMP/apb-keyboard.o"
+          clang -fobjc-arc -fmodules -c scripts/native-access.m -o "$object"
+          cargo rustc --locked --offline --bin apb-desktop -- -C link-arg="$object"
+          node <<'NODE'
+          const result = require('node:child_process').spawnSync('target/debug/apb-desktop', [], {
+            encoding: 'utf8', timeout: 45000
+          })
+          const passed = result.stdout?.split('\n').find(line => line.startsWith('macOS AppKit keyboard passed:'))
+          if (result.status !== 0 || !passed) {
+            console.error(result.stderr?.match(/macOS keyboard failed at step [0-9]+/)?.[0] || 'macOS keyboard probe failed')
+            process.exit(1)
+          }
+          console.log(passed)
+          NODE
       - name: Exercise X11 and Wayland without external network interfaces
         if: runner.os == 'Linux'
         shell: bash

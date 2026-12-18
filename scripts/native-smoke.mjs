@@ -34,7 +34,7 @@ if (process.platform === 'linux') {
     throw new Error('Linux smoke requires a non-root user in a loopback-only network namespace')
   }
   console.log('Linux smoke has only the loopback interface')
-  execFileSync('bash', ['scripts/native-linux.sh', windowTitle], { stdio: 'inherit', timeout: 90000 })
+  execFileSync('bash', ['scripts/native-linux.sh', windowTitle], { stdio: 'inherit', timeout: 160000 })
   process.exit(0)
 }
 if (!['darwin', 'win32'].includes(process.platform)) {
@@ -98,6 +98,6 @@ if (process.platform === 'win32') {
     'Limitations: the offline simulation is Chromium resolver and proxy flags set only for this child through ' +
       'WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS, not a firewall or an adapter shutdown, and nothing here shows WebView2 ' +
       'honoured them. Only TCP is sampled every ' + intervalMs + ' ms, so UDP, DNS lookups and short connections can be missed. ' +
-      'The keyboard probe checks Tab and Enter. Screen reader behaviour remains unverified.',
+      'The keyboard probe checks Tab, Shift+Tab, Enter and Space. It does not exercise a Windows screen reader.',
   )
 }

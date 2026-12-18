@@ -38,6 +38,7 @@ test('only the fixed local request succeeds without echoing data', async t => {
     let text = ''
     for await (const chunk of res) text += chunk
     assert.equal(res.statusCode, allowed ? 200 : 403)
+    assert.equal(res.headers['x-content-type-options'], 'nosniff')
     assert.ok(text === JSON.stringify(allowed ? success : denial), 'unexpected receipt')
     assert.ok(![canary, api.marker].some(value => JSON.stringify(res.headers).includes(value)), 'header reflection')
   }

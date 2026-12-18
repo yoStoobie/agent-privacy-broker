@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-52](changes/APB-52.md) · Added accessibility checks for the native preview, strengthened contrast and expanded synthetic fixture checks.
+
 - [APB-51](changes/APB-51.md) · Overview now shows synthetic vault status, connected clients, pending approvals and filterable activity. Removed the desktop approval queue.
 
 - [APB-8 smoke validation](changes/APB-8.md) · Added X11 and Wayland checks with loopback as the only network interface, a macOS window probe and Windows reverse navigation and Space checks. Removed the process-only fallback.

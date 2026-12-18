@@ -126,11 +126,12 @@ The [review record](../changes/APB-8.md) links build and startup evidence. Each 
 | FR-005 | [Contract cases](../tests/contract/verify.ps1) reject unlisted fields, malformed intents and unsupported versions | No authenticated policy engine |
 | FR-011 | [Form](../fixtures/demo-site/test.mjs) and [API](../fixtures/mock-api/test.mjs) compare success and denial replies with fixed receipts | No client channel or cancellation engine |
 | FR-012 | [Leakage probes](../tests/security/test.mjs) check callback states, errors and process output | No persistent audit store |
-| FR-014 | [Dashboard checks](../changes/APB-51.md) cover synthetic status, client filtering and seven sections. Windows checks exercise keyboard navigation and heading focus | No live chat, approval or record operations. Other desktops and assistive technology need review |
+| FR-014 | [Dashboard checks](../changes/APB-51.md) cover synthetic status, client filtering and seven sections. Windows checks exercise keyboard navigation and heading focus | No live chat, approval or record operations. See [accessibility scope](../changes/APB-52.md) for platform limits |
 | FR-016 | Loopback binding, restrictive CSP, bundled assets and [native probes](../scripts/native-smoke.mjs). Linux runs the smoke lane with loopback as its only network interface | Windows uses simulated connectivity loss. macOS socket sampling excludes separate WebKit services |
 | NFR-01 | [Seeded controls](../tests/security/test.mjs) require clean channels to pass and raw and transformed leaks to fail without disclosing matches | [ADR-014](adr/014-m0-leakage.md) lists tested forms and exclusions |
 | NFR-03 | [Boundary review](ARCHITECTURE.md#2a-m0-as-built-view) and static inspection of the empty command surface | Same-user isolation untested |
-| NFR-06 | [Native matrix](../.github/workflows/native.yml), Windows interactive QA, X11 and Wayland window mapping, and macOS on-screen window stability | Non-Windows native keyboard tests, assistive technology and the release OS matrix remain open |
+| NFR-07 | [Keyboard, screen reader and contrast checks](../changes/APB-52.md) target seven sections and heading focus | Manual usability, other screen readers and Wayland keyboard input remain unverified |
+| NFR-06 | [Native matrix](../.github/workflows/native.yml), Windows interactive QA, X11 and Wayland window mapping, and macOS on-screen window stability | The release OS matrix remains open |
 | NFR-12 | [Verification lanes](DEVELOPMENT.md) use synthetic fixtures with ephemeral loopback ports | Dependency acquisition and advisory checks need network access. Runtime fixtures use loopback only |
 
 ## 7. Release acceptance

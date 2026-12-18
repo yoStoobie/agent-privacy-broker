@@ -35,7 +35,7 @@ export function Activity() {
           {clients.map(name => <option key={name}>{name}</option>)}
         </select>
       </div>
-      <table>
+      <table aria-labelledby="activity-title">
         <thead>
           <tr>
             <th scope="col">Event</th>

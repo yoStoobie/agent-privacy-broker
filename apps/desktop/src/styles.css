@@ -145,14 +145,14 @@ section {
 .activity-head { padding: 15px 20px; gap: 10px; flex-wrap: wrap; }
 
 select, .preview button {
-  border: 1px solid #394351;
+  border: 1px solid #738197;
   background: #1c2430;
   padding: 5px 10px;
   border-radius: 7px;
   font-size: 13px;
 }
 
-select:hover { border-color: #65758b; }
+select:hover { border-color: var(--mint); }
 
 table { border-collapse: collapse; width: 100%; font-size: 13px; }
 th, td { text-align: left; padding: 10px 20px; border-top: 1px solid var(--line); }
@@ -187,7 +187,7 @@ tr:has(.pending) .event-icon { background: #292b43; color: #b8afff; }
 .preview { padding: 20px; }
 .preview p { margin-bottom: 20px; }
 .preview li { padding: 14px 0; gap: 10px; color: var(--muted); border-top: 1px solid var(--line); }
-button:disabled { cursor: not-allowed; }
+button:disabled { cursor: not-allowed; border-style: dashed; background: transparent; color: var(--muted); }
 :focus-visible { outline: 2px solid var(--mint); outline-offset: 3px; }
 
 @media (max-width: 875px) {
@@ -219,7 +219,15 @@ button:disabled { cursor: not-allowed; }
   .badge::before { display: none; }
 }
 
+@media (prefers-contrast: more) {
+  :root { --muted: #e2e8f0; --line: #8490a0; }
+  .badge, nav button[aria-current='page'] { border: 1px solid currentColor; }
+}
+
 @media (forced-colors: active) {
+  .brand svg, .pending svg { color: CanvasText; }
+  .badge { border: 1px solid CanvasText; }
+  .preview button:disabled { color: GrayText; border-color: GrayText; }
   nav button[aria-current='page'] { border-color: Highlight; }
   :focus-visible { outline-color: Highlight; }
 }

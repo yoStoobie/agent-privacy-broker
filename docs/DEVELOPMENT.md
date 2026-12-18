@@ -42,7 +42,7 @@ Run the smoke lane against the debug build produced by the full lane. The [workf
 
 - On Windows use a signed-in desktop with WebView2. Leave the preview in the foreground. The check sends only navigation keys while the expected process has focus. It samples TCP for the process tree with child-only resolver and proxy settings.
 - On macOS use a GUI session with the Swift toolchain. The probe checks the executable path, owning PID and a stable on-screen window. It compares the title when macOS exposes it. No screen capture permission is required. Socket samples cover the app process only.
-- On Ubuntu use the workflow's network namespace step on a disposable host. It enables only loopback, drops privileges before running project code and starts a private session bus. The smoke command refuses root or an additional network interface. It exercises X11 and Wayland separately.
+- On Ubuntu use the workflow's network namespace step on a disposable host. It enables only loopback, drops privileges before running project code and starts a private session bus. The smoke command refuses root or an additional network interface. It exercises X11 and Wayland separately. The X11 accessibility check requires Orca, Python GI, pyatspi, AT-SPI and Speech Dispatcher as listed in the workflow. Use only an isolated test session. Never upload raw reader output. The macOS workflow also links a test-only AppKit object after the normal smoke lane. Rebuild normally before using a local desktop binary.
 
 Keep test traces private. A visible window alone cannot establish keyboard or screen reader support. The smoke lane has no process-only override.
 

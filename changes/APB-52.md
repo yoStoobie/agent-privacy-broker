@@ -1,0 +1,20 @@
+# M0 accessibility and security review
+
+Review the exact dev revision linked in Lyra APB-52 and the associated Native preview run. Require every applicable step to pass. [APB-8](APB-8.md) describes the earlier evidence and [APB-51](APB-51.md) gives the dashboard walkthrough.
+
+## Accessibility scope
+
+- Windows WebView2 checks Tab order, Shift+Tab, Enter and Space with a foreground guard. For the manual forced-colors check, open the synthetic preview with the WebView2 high-contrast flag scoped to a separate profile. Check the selected section, focus ring, disabled operations, status labels, filter and table.
+- Ubuntu runs Xvfb and Weston in a loopback-only namespace. A separate private X11 display and session bus run the GTK HighContrast preview with Orca. Check all seven button focus states via AT-SPI and require the expected headings after activation. Check Orca's generated speech for Settings and Policy. Keep its temporary debug output in memory-backed storage and emit only fixed results.
+- macOS checks the ordinary executable and window first. The CI-only relink sends AppKit keyboard events with tabbing to controls enabled, then reads the focused element in the actual webview. Require forward and reverse navigation plus heading focus after Enter and Space.
+
+Generated speech does not demonstrate audio quality. These checks do not cover VoiceOver, Narrator, Wayland keyboard input, physical devices or a manual usability study.
+
+## Owner security decision
+
+1. Inspect [the as-built boundaries](../docs/ARCHITECTURE.md#2a-m0-as-built-view) and [desktop permissions](../apps/desktop/src-tauri/tauri.conf.json). The dashboard uses fixed records. The client filter changes local state only. Review the absence of custom commands, granted capabilities, remote resources, credential entry and actual chat approvals.
+2. Inspect [the fixture contract](../docs/adr/013-fixture-contract.md) and [leakage limits](../docs/adr/014-m0-leakage.md). The fictional marker is intentionally visible on the form. Both fixtures use ephemeral IPv4 loopback ports, fixed receipts and status-only logs. The browser form allows ordinary browser headers and rejects proxy routing, cookie and authorization headers. The mock API has a stricter header allowlist. Neither fixture authenticates local callers.
+3. Review the exact full and smoke results, advisory coverage, [threat register](../docs/ARCHITECTURE.md) and unresolved platform limits, including the earlier secondary Windows worker focus failure. The macOS socket sample excludes separate WebKit services. No production data, release or isolation guarantee is in scope.
+4. Record a human decision on the candidate revision. Automated checks and agent reviews cannot grant sign-off. Keep M0 open if a required check fails. Promotion to main requires separate approval.
+
+Roll back the APB-52 changes together if needed. The app requires no migration or installed accessibility service.
