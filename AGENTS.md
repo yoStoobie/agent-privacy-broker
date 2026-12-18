@@ -1,4 +1,12 @@
-# Codex development instructions
+# Agent development instructions
+
+## Delivery
+
+Use Lyra for this project. Claim a ready ticket in the active sprint, work only in its linked worktree and keep the session current. Check the inbox before commits and handoffs. Record the [plan, evidence and review](docs/DEVELOPMENT.md). Preserve existing Git hooks.
+
+Run `node scripts/verify.mjs ticket` for the changed paths before committing. Finalize the verified ticket through Lyra into `dev` for In Review. Protect `main` for owner-approved promotion after full and smoke verification on the same commit. Hotfix delivery is blocked. Never publish, sign or change network access as part of ticket delivery.
+
+## Security and milestones
 
 Read README, docs/SRD.md, docs/ARCHITECTURE.md, docs/IMPLEMENTATION.md, docs/DOCUMENT-INGESTION.md and SECURITY.md before changing source.
 

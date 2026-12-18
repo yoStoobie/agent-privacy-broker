@@ -1,0 +1,6 @@
+---
+description: Repository delivery and privacy requirements
+alwaysApply: true
+---
+
+Read AGENTS.md and docs/DEVELOPMENT.md before editing. Use the assigned Lyra ticket worktree. M0 is synthetic only. Keep real data, traces and credentials out of all tools. Require review of protected changes and stop at the owner review gate.
