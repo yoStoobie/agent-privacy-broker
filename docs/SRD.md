@@ -1,4 +1,4 @@
-# Software requirements document — v0.1 design baseline
+# Software requirements document — v0.2 design baseline
 
 Date: 2026-12-18 | Working title: Agent Privacy Broker (APB) | Status: proposed, not built
 
@@ -81,6 +81,41 @@ MCP verbs: discover_capabilities, request_operation, get_operation_status, cance
 ## 6A. Local ingestion and OCR (scope addition)
 
 [Document ingestion and OCR requirements](DOCUMENT-INGESTION.md) are normative for preview (FR-025–031) and beta (FR-032–033). Owner-only local import supports digital/scanned/mixed PDF, PNG/JPEG/TIFF, Markdown/TXT, and DOCX text/tables. Extract candidate typed fields with provenance and require explicit owner review before encrypting selected values; no file or raw OCR output exposed via agent protocols. The preview remains synthetic-only; real documents require the same M7 independent assessment. M4A is required before M5. This is a scope expansion, not a completed capability.
+
+## 6B. Post-quantum cryptography and migration (normative)
+
+The system shall protect long-lived information against anticipated quantum threats and support replacing obsolete algorithms without changing application-level records. Distinguish key establishment (ML-KEM), signatures (ML-DSA), symmetric authenticated data encryption (AES-256-GCM) and password derivation (Argon2id). PQC is not protection against compromised hosts, weak master passwords or approved destinations. Use standardized library implementations and verify versions/errata; no custom cryptography, no blanket "quantum-proof" or FIPS-validated claim.
+
+| ID | P | Requirement and acceptance |
+|---|---|---|
+| FR-034 | P0 | Version encrypted records, chunks, metadata, vault/backup envelopes, key IDs and cryptographic suites in an authenticated format; strict allowlist and no implicit fallback. Reject unknown, tampered or deprecated suite metadata. |
+| FR-035 | P0 | AES-256-GCM with fresh unique nonce per key, CSPRNG-generated data keys, distinct key purposes, authenticated associated data; version and calibrate Argon2id; OS key store does not by itself provide a PQ public-key claim. Validate vectors, nonce discipline and offline password threat model. |
+| FR-036 | P0 | Build a synthetic-only authenticated loopback interoperability harness using standardized TLS 1.3 hybrid X25519MLKEM768 (RFC 10024) and vetted ML-KEM-768 (FIPS 203); test both roles, negotiated group, malformed ciphertext, peer verification, downgrade refusal, size/time limits and all supported OS builds. No new exposed listener or live secret transport in preview. |
+| FR-037 | P0 | Provide software crypto inventory, policy minimums, suite status/actual negotiation display, migration design and known limitations; agent cannot change policy or obtain keys. |
+| FR-038 | P1 | Implement audited key rotation/rewrapping/re-encryption, migration journal, crash-safe resume, authenticated version checks and encrypted backup/restore. Test interruption, tamper, rollback and old key retirement; acknowledge copied old backups cannot be retroactively protected. |
+| FR-039 | P1 | For broker-controlled remote links, require authenticated TLS 1.3 hybrid X25519MLKEM768 by default before any remote real-data feature may be enabled; consider ML-KEM-1024 hybrid only via a standardized compatible profile. No silent downgrade. External destinations are not under broker control; policy may block non-PQ transport, and clearly distinguish verified hybrid from conventional TLS. Never represent legacy destinations as PQ-protected. |
+| FR-040 | P1 | Evaluate and implement ML-DSA-65 (FIPS 204) signatures for broker-owned signed release/adapter manifests, with conventional signatures retained for ecosystem compatibility. Verify both under hybrid-required policy, including version/digest/expiry, trusted key rotation and anti-rollback. Native OS signing/notarization still required. Evaluate SLH-DSA for offline recovery roots later. |
+| FR-041 | P2 | Future remote pairing, encrypted sync/sharing and mobile approval use reviewed PQ/hybrid authenticated protocols; separate threat model, replay and proof-of-possession, device revocation and secure recovery. No custom KEM combiner or standalone unauthenticated KEM. |
+| NFR-13 | P0/P1 | Publish tested crypto provider/algorithm/parameter/version inventory, supported platform matrix, benchmark operation latency/memory/key/ciphertext sizes, KAT/interoperability results, and residual security limits. No claims beyond actual tested protection; review current NIST errata and dependencies at every release. |
+
+M1A crypto-agility/hybrid test gate required before M2. M6 must verify real key lifecycle and release-manifest design; M7 requires independent review of any shipped cryptographic path. Local offline vault operation must not depend on external networking. NIST FIPS 203/204/205, SP 800-227 and RFC 10024 form the standards baseline (see architecture).
+
+## 6C. Managed encrypted folders and native file explorer integration (normative)
+
+Owner may select whole folders or files via native Windows File Explorer, macOS Finder or supported Linux file manager and import them into a managed encrypted vault. Design distinct modes: (A) locked broker-only vault with native import entry points; (B) optional explicitly unlocked native mounted volume for owner workflows. Mode B is NOT confidential from arbitrary same-user agents or applications while mounted; the owner sees a warning, no agent access by default, and any claim of protection against arbitrary code requires verified separate identity/sandbox. No transparent in-place encryption of arbitrary system directories, background ransomware-like behavior, silently deleting originals, or global interception of OS file access.
+
+| ID | P | Requirement and acceptance |
+|---|---|---|
+| FR-042 | P0 | Import owner-selected files/directories via picker, drag/drop and recursive native selection, preserving relative hierarchy; encrypted content and filenames/metadata, per-item status and cancellation. Test nested directories, duplicate names, Unicode, large files, empty folders and interrupted copies. Original files unchanged by default. |
+| FR-043 | P0 | Reject unsafe paths, symlinks/junctions/reparse points, traversal, special files, device/system paths and unsupported cloud placeholders; enforce source containment, identity recheck, quotas and bounded streaming. No unauthorized folder crawl. |
+| FR-044 | P0 | Show vault folders and locked/unlocked status in trusted UI; explicit folder/file versioning, owner-controlled rename, move, remove, backup and export. Never expose path listings, filenames or file contents through general MCP access. Deletion of original requires separate explicit confirmation after encrypted copy integrity/restore verification; secure physical erasure not guaranteed. |
+| FR-045 | P0 | Native explorer integration for import: Windows Explorer context action, Finder Services/Quick Action, and at least one supported Linux manager (GNOME Files/Nautilus initially; Dolphin/Thunar later). If extension unavailable, native picker and drag/drop remain functional, and support matrix marks missing integration; no silent installation of privileged driver. Test invocation, cancellation, lock status and no shell injection on each OS. |
+| FR-046 | P1 | Optional mounted private volume exposed in native file explorer after owner unlock/approval, with scoped per-user mount, safe read/write, rename/atomic save, lock/unmount, open-handle failure behavior and crash recovery. Driver/provider approval, cache/indexing policy and native integration tests mandatory. Mounted mode must be separately activated and visibly indicated; no claim of preventing other same-user processes reading it. |
+| FR-047 | P1 | Gate agent use through opaque folder/file/field refs, policy-bound operations and explicit owner approval. No unrestricted file tree enumeration, read-file, download, export, mounted path or filesystem handle exposed to agent. Existing OCR ingestion can extract selected files without copying whole folder into agent context. Revocation/version invalidation verified. |
+| FR-048 | P1 | Large-file encrypted streaming, integrity verification, crash-safe journal/transactions, authenticated hierarchy metadata, encrypted backup/restore and storage quotas. Test corruption, disk-full, concurrent access, rollback limitations, recovery and no plaintext intermediates. |
+| NFR-14 | P0/P1 | Measure import throughput/memory/file counts and mount usability on Windows 11, Ubuntu 24.04 and supported macOS CPU/OS matrix; prevent data loss in tests, preserve originals, and clearly report cache/preview/indexing/same-user limits. |
+
+M4B required for synthetic preview and integration; M6 adds vetted mounted mode. Secure broker-only mode remains default. Files dropped into a native mount while unlocked are encrypted at rest by the supported backend, but host applications may cache plaintext, copy data, create backups or access it with same-user privileges. Explicitly exclude OS-wide protection, full disk encryption, and protection of originals outside the encrypted store.
 
 ## 7. Release acceptance
 
