@@ -59,9 +59,14 @@ function Get-BlockedTraffic($program, $role) {
 
 $subcategory = '{0CCE9226-69AE-11D9-BED3-505054503030}'
 function Get-ConnectionAudit {
-  $line = @(auditpol.exe /get "/subcategory:$subcategory" /r | Where-Object { $_.Contains($subcategory, [StringComparison]::OrdinalIgnoreCase) })
-  if ($LASTEXITCODE -or $line.Count -ne 1 -or $line[0] -notmatch ',"?([0-3])"?\s*$') { throw 'Cannot read connection audit state' }
-  return [int]$Matches[1]
+  $info = [IntPtr]::Zero
+  $id = [guid]$subcategory
+  if (![Apb.AuditDevice]::AuditQuerySystemPolicy([ref]$id, 1, [ref]$info)) { throw 'Cannot read connection audit state' }
+  try {
+    $state = [Runtime.InteropServices.Marshal]::PtrToStructure($info, [type][Apb.AuditDevice+Policy])
+    if ($state.Subcategory -ne $id -or $state.Flags -gt 4) { throw 'Unexpected audit state' }
+    return $state.Flags -band 3
+  } finally { [Apb.AuditDevice]::AuditFree($info) }
 }
 
 function Set-ConnectionAudit($mode) {
@@ -72,6 +77,13 @@ function Set-ConnectionAudit($mode) {
 }
 
 Add-Type -Namespace Apb -Name AuditDevice -MemberDefinition @'
+[System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+public struct Policy { public System.Guid Subcategory; public uint Flags; public System.Guid Category; }
+[System.Runtime.InteropServices.DllImport("advapi32.dll")]
+[return: System.Runtime.InteropServices.MarshalAs(System.Runtime.InteropServices.UnmanagedType.U1)]
+public static extern bool AuditQuerySystemPolicy(ref System.Guid id, uint count, out System.IntPtr result);
+[System.Runtime.InteropServices.DllImport("advapi32.dll")]
+public static extern void AuditFree(System.IntPtr info);
 [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
 public static extern uint QueryDosDevice(string drive, System.Text.StringBuilder target, int capacity);
 '@
