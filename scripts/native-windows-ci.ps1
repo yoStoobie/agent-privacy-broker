@@ -40,6 +40,32 @@ public static class PreviewFirewall {
     [StructLayout(LayoutKind.Sequential)]
     struct Query { public long Start, End; public uint Count; public IntPtr Conditions; }
 
+    [StructLayout(LayoutKind.Explicit, Size=160)]
+    struct NetEvent1X64 {
+        [FieldOffset(8)] public uint Flags;
+        [FieldOffset(16)] public byte Protocol;
+        [FieldOffset(144)] public uint Type;
+        [FieldOffset(152)] public IntPtr Drop;
+    }
+    [StructLayout(LayoutKind.Explicit, Size=32)]
+    struct ClassifyDrop1 {
+        [FieldOffset(8)] public ushort Layer;
+        [FieldOffset(24)] public uint Direction;
+        [FieldOffset(28)] public int Loopback;
+    }
+
+    static string Describe(uint flags, byte protocol, ClassifyDrop1 drop) {
+        string transport = (flags & 1) == 0 ? "unknown" : protocol switch {
+            6 => "tcp", 17 => "udp", 1 => "icmp", 58 => "icmpv6", _ => "other"
+        };
+        string direction = drop.Direction switch {
+            0x3900 => "inbound", 0x3901 => "outbound", 0x3902 => "forward", _ => "unknown"
+        };
+        string category = drop.Loopback != 0 ? "loopback" :
+            (flags & 0x104) == 0x104 ? "non-loopback" : "unknown";
+        return $"protocol={transport} direction={direction} layer={drop.Layer} address={category}";
+    }
+
     [DllImport(Dll)] static extern uint FwpmEngineOpen0(IntPtr server, uint auth, IntPtr identity, IntPtr session, out IntPtr engine);
     [DllImport(Dll)] static extern uint FwpmEngineGetOption0(IntPtr engine, uint option, out IntPtr value);
     [DllImport(Dll)] static extern uint FwpmEngineClose0(IntPtr engine);
@@ -47,6 +73,7 @@ public static class PreviewFirewall {
     static extern uint FwpmGetAppIdFromFileName0(string path, out IntPtr app);
     [DllImport(Dll)] static extern uint FwpmNetEventCreateEnumHandle0(IntPtr engine, ref Query query, out IntPtr handle);
     [DllImport(Dll)] static extern uint FwpmNetEventEnum0(IntPtr engine, IntPtr handle, uint limit, out IntPtr events, out uint count);
+    [DllImport(Dll)] static extern uint FwpmNetEventEnum1(IntPtr engine, IntPtr handle, uint limit, out IntPtr events, out uint count);
     [DllImport(Dll)] static extern uint FwpmNetEventDestroyEnumHandle0(IntPtr engine, IntPtr handle);
     [DllImport(Dll)] static extern void FwpmFreeMemory0(ref IntPtr ptr);
 
@@ -54,7 +81,7 @@ public static class PreviewFirewall {
         if (code != 0) throw new InvalidOperationException($"WFP {step} failed ({code})");
     }
 
-    public static bool HasDrop(string image, long start) {
+    public static bool HasDrop(string image, long start, long end, string interval) {
         IntPtr engine = IntPtr.Zero, handle = IntPtr.Zero, app = IntPtr.Zero, events = IntPtr.Zero, option = IntPtr.Zero;
         GCHandle pinned = default;
         try {
@@ -69,10 +96,25 @@ public static class PreviewFirewall {
                 new Condition { Key = EventType, Value = new Value { Type = UInt32Type, Data = (IntPtr)ClassifyDrop } }
             };
             pinned = GCHandle.Alloc(conditions, GCHandleType.Pinned);
-            var query = new Query { Start = start, End = DateTime.UtcNow.ToFileTimeUtc(),
+            var query = new Query { Start = start, End = end,
                                     Count = (uint)conditions.Length, Conditions = pinned.AddrOfPinnedObject() };
             Check(FwpmNetEventCreateEnumHandle0(engine, ref query, out handle), "filter");
-            Check(FwpmNetEventEnum0(engine, handle, 1, out events, out uint count), "drop lookup");
+            uint count;
+            if (String.IsNullOrEmpty(interval)) {
+                Check(FwpmNetEventEnum0(engine, handle, 1, out events, out count), "drop lookup");
+                return count != 0;
+            }
+            if (RuntimeInformation.ProcessArchitecture != Architecture.X64)
+                throw new InvalidOperationException("Expected Windows x64 WFP layout");
+            Check(FwpmNetEventEnum1(engine, handle, 16, out events, out count), "drop diagnostics");
+            Console.WriteLine($"WFP {interval} drops={count}{(count == 16 ? "+" : "")}");
+            for (int i = 0; i < count; i++) {
+                var item = Marshal.PtrToStructure<NetEvent1X64>(Marshal.ReadIntPtr(events, i * IntPtr.Size));
+                if (item.Type != ClassifyDrop || item.Drop == IntPtr.Zero)
+                    throw new InvalidOperationException("Unexpected WFP drop record");
+                var drop = Marshal.PtrToStructure<ClassifyDrop1>(item.Drop);
+                Console.WriteLine($"WFP {interval} {Describe(item.Flags, item.Protocol, drop)}");
+            }
             return count != 0;
         } finally {
             if (events != IntPtr.Zero) FwpmFreeMemory0(ref events);
@@ -101,15 +143,24 @@ try {
   Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
   node scripts/verify.mjs smoke
   $proxyFailed = $LASTEXITCODE -ne 0
+  $proxyEnd = [DateTime]::UtcNow.ToFileTimeUtc()
+  $proxyPreview = [PreviewFirewall]::HasDrop($preview, $start, $proxyEnd, 'proxy preview')
+  $proxyWebView = [PreviewFirewall]::HasDrop($webview, $start, $proxyEnd, 'proxy WebView2')
 
   if ($env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) { throw 'Unexpected inherited browser overrides' }
   $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-ordinary"
   Write-Output 'Windows ordinary startup under the same outbound blocks without smoke proxy overrides'
+  $ordinaryStart = [DateTime]::UtcNow.ToFileTimeUtc()
   node scripts/native-smoke.mjs --ordinary-startup
   $ordinaryFailed = $LASTEXITCODE -ne 0
+  $ordinaryEnd = [DateTime]::UtcNow.ToFileTimeUtc()
+  $ordinaryPreview = [PreviewFirewall]::HasDrop($preview, $ordinaryStart, $ordinaryEnd, 'ordinary preview')
+  $ordinaryWebView = [PreviewFirewall]::HasDrop($webview, $ordinaryStart, $ordinaryEnd, 'ordinary WebView2')
 
-  if ([PreviewFirewall]::HasDrop($preview, $start)) { throw 'WFP drop recorded for preview' }
-  if ([PreviewFirewall]::HasDrop($webview, $start)) { throw 'WFP drop recorded for WebView2' }
+  $previewDrop = [PreviewFirewall]::HasDrop($preview, $start, [DateTime]::UtcNow.ToFileTimeUtc(), '')
+  $webViewDrop = [PreviewFirewall]::HasDrop($webview, $start, [DateTime]::UtcNow.ToFileTimeUtc(), '')
+  if ($previewDrop -or $proxyPreview -or $ordinaryPreview) { throw 'WFP drop recorded for preview' }
+  if ($webViewDrop -or $proxyWebView -or $ordinaryWebView) { throw 'WFP drop recorded for WebView2' }
   Write-Host 'WFP no recorded drops for preview or private WebView2'
   if ($proxyFailed -or $ordinaryFailed) { throw 'Windows smoke failed or connection activity observed' }
 } finally {
