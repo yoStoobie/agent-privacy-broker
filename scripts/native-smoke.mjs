@@ -6,7 +6,7 @@ const windowTitle = 'Agent Privacy Broker design preview'
 const binary = 'target/debug/apb-desktop' + (process.platform === 'win32' ? '.exe' : '')
 const samples = 12
 const intervalMs = 500
-const offlineArguments = '--host-resolver-rules="MAP * ~NOTFOUND , EXCLUDE localhost" --proxy-server=http://127.0.0.1:9'
+const offlineArguments = '--proxy-server=http://127.0.0.1:9'
 
 if (!existsSync(binary)) throw new Error('Run native-check first: ' + binary + ' is missing')
 
@@ -24,6 +24,18 @@ $web = @($children | Where-Object Name -eq 'msedgewebview2.exe')
 if ($env:APB_CI_WEBVIEW -and ($web | Where-Object { $_.ExecutablePath -ne $env:APB_CI_WEBVIEW })) {
   throw 'Unexpected WebView2 executable in the smoke process tree'
 }
+$restricted = $false
+foreach ($browser in $web | Where-Object ParentProcessId -eq ${pid}) {
+  $command = (Get-CimInstance Win32_Process -Filter "ProcessId=$($browser.ProcessId)" -Property CommandLine).CommandLine
+  if (!$command -or $command -match ' --type=') { continue }
+  $argsText = $command.Replace('"', '')
+  $restricted = $argsText.Contains('--disable-background-networking') -and
+    $argsText.Contains('--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE localhost')
+  if (${ordinaryStartup ? '$true' : '$false'} -and $argsText.Contains('--proxy-server=http://127.0.0.1:9')) {
+    throw 'Unexpected test proxy during ordinary startup'
+  }
+  break
+}
 $remote = @(Get-NetTCPConnection -ErrorAction Stop | Where-Object {
   $ids.Contains([int]$_.OwningProcess) -and $_.State -ne 'Listen' -and $_.State -ne 'Bound' -and
   @('127.0.0.1', '::1', '0.0.0.0', '::') -notcontains $_.RemoteAddress
@@ -32,7 +44,7 @@ $remote = @(Get-NetTCPConnection -ErrorAction Stop | Where-Object {
   $role + '/' + $_.State
 })
 $title = (Get-Process -Id ${pid} -ErrorAction Stop).MainWindowTitle
-@{ title = $title; webview = ($web.Count -gt 0); remote = $remote } | ConvertTo-Json -Compress
+@{ title = $title; webview = ($web.Count -gt 0); restricted = $restricted; remote = $remote } | ConvertTo-Json -Compress
 `
 
 if (process.platform === 'linux') {
@@ -62,7 +74,7 @@ child.on('error', error => {
   throw error
 })
 
-const seen = { title: false, webview: false, remote: new Set() }
+const seen = { title: false, webview: false, restricted: false, remote: new Set() }
 for (let i = 0; i < samples; i++) {
   await new Promise(resolve => setTimeout(resolve, intervalMs))
   if (exitCode !== null) throw new Error('Preview exited early with code ' + exitCode)
@@ -79,6 +91,7 @@ for (let i = 0; i < samples; i++) {
   )
   if (out.title === windowTitle) seen.title = true
   if (out.webview) seen.webview = true
+  if (out.restricted) seen.restricted = true
   for (const category of [out.remote].flat()) if (category) seen.remote.add(category)
 }
 if (process.platform === 'darwin') {
@@ -101,6 +114,8 @@ if (process.platform === 'win32') {
   if (!seen.title) throw new Error('No native window titled "' + windowTitle + '" appeared')
   if (!seen.webview) throw new Error('No WebView2 helper process started under the preview')
   if (seen.remote.size) throw new Error('Non-loopback TCP observed by process/state: ' + [...seen.remote].join(', '))
+  if (!seen.restricted) throw new Error('Missing WebView2 startup flags')
+  console.log('WebView2 startup flags verified for background networking and hostname resolution')
   console.log('window present, webview started, no non-loopback TCP over ' + samples * intervalMs + ' ms')
   console.log(
     'Only TCP is sampled at intervals of at least ' + intervalMs + ' ms. UDP, DNS lookups and short connections can be missed. ' +
