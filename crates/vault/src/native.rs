@@ -65,7 +65,11 @@ pub fn probe() -> Result<()> {
     let mut db = Connection::open_in_memory()?;
     let status = unsafe { apb_start(invalidate) };
     if status == 0 {
-        if read().is_ok() || owner.unlock(&db, &password[..]).is_ok() {
+        let bytes = item.encode();
+        if unsafe { apb_put(bytes.as_ptr(), bytes.len()) } != 0
+            || read().is_ok()
+            || owner.unlock(&db, &password[..]).is_ok()
+        {
             return Err(Denied);
         }
         println!("native store unavailable, unlock denied");

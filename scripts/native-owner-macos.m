@@ -1,5 +1,6 @@
 #import <AppKit/AppKit.h>
 #import <Security/Security.h>
+#import <LocalAuthentication/LocalAuthentication.h>
 
 int main(void) {
     @autoreleasepool {
@@ -28,13 +29,15 @@ int main(void) {
             CFRelease(groups);
             return 1;
         }
+        LAContext *context = [LAContext new];
+        context.interactionNotAllowed = YES;
         NSDictionary *query = @{
             (__bridge id)kSecClass: (__bridge id)kSecClassGenericPassword,
             (__bridge id)kSecAttrService: NSUUID.UUID.UUIDString,
             (__bridge id)kSecAttrAccount: NSUUID.UUID.UUIDString,
             (__bridge id)kSecUseDataProtectionKeychain: @YES,
             (__bridge id)kSecAttrSynchronizable: @NO,
-            (__bridge id)kSecUseAuthenticationUI: (__bridge id)kSecUseAuthenticationUIFail,
+            (__bridge id)kSecUseAuthenticationContext: context,
         };
         OSStatus status = SecItemCopyMatching((__bridge CFDictionaryRef)query, NULL);
         switch (status) {

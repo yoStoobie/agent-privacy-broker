@@ -42,7 +42,13 @@ impl<'a> Owner<'a> {
                 while let Err(RecvTimeoutError::Timeout) =
                     rx.recv_timeout(Duration::from_millis(100))
                 {
-                    let Ok(mut state) = watch.lock() else { return };
+                    let mut state = match watch.lock() {
+                        Ok(state) => state,
+                        Err(poisoned) => {
+                            poisoned.into_inner().lock();
+                            return;
+                        }
+                    };
                     state.expire(Instant::now());
                 }
             })

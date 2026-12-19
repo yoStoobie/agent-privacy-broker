@@ -11,4 +11,6 @@ This is a verification build. The preview has no owner command, read-value endpo
 
 The native Windows relink is separate from normal builds. Only the hosted test creates an OS-protected item. Its file is held exclusively with delete-on-close. No permanent installation, signing, system policy change or service startup is part of this ticket. Same-user compromise, paging, input capture and platform event loss remain risks. The Windows Server runner cannot establish Windows 11 support. FR-016 stays open, including the post-merge preview drop investigated in APB-82.
 
+The [restart check](../crates/vault/src/tests.rs) closes and reopens the synthetic database, rejects the old session, reconciles the generation after add and delete, and scans disk for canaries. The five-second store budget rejects late replies when they return. It cannot interrupt a blocked OS call. Ubuntu observes a private peer disconnect on the isolated bus. This checks signal delivery only. macOS invokes local handlers directly. Neither platform enables native unlock.
+
 Roll back by reverting the verification paths and their CI invocations together. Do not migrate, remove or reset an existing vault.

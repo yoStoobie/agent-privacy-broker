@@ -21,9 +21,9 @@ static void (*invalidate)(void);
 static DWORD session;
 static HANDLE ready, watcher;
 static HWND window;
-static volatile LONG live;
+static volatile LONG live, stopping;
 static HANDLE file = INVALID_HANDLE_VALUE;
-static WCHAR path[MAX_PATH];
+static WCHAR path[MAX_PATH], profile[MAX_PATH];
 static BYTE user[SECURITY_MAX_SID_SIZE];
 
 static BOOL active(void) {
@@ -71,7 +71,8 @@ static DWORD WINAPI listen_events(void *unused) {
     SetEvent(ready);
     if (registered) {
         MSG msg;
-        while (GetMessageW(&msg, NULL, 0, 0) > 0) DispatchMessageW(&msg);
+        while (!InterlockedCompareExchange(&stopping, 0, 0) &&
+               GetMessageW(&msg, NULL, 0, 0) > 0) DispatchMessageW(&msg);
         InterlockedExchange(&live, 0);
         invalidate();
         WTSUnRegisterSessionNotification(window);
@@ -85,24 +86,34 @@ int apb_start(void (*lock)(void)) {
     DWORD len = 0;
     DWORD tokenSession = 0;
     BYTE data[sizeof(TOKEN_USER) + SECURITY_MAX_SID_SIZE];
-    WCHAR profile[MAX_PATH];
     DWORD capacity = MAX_PATH;
     invalidate = lock;
-    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session) || !session ||
-        !OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return 0;
+    if (!ProcessIdToSessionId(GetCurrentProcessId(), &session)) return -1;
+    if (!session) {
+        puts("Windows WTS unavailable in session zero");
+        return 0;
+    }
+    if (!OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &token)) return -1;
     BOOL ok = GetUserProfileDirectoryW(token, profile, &capacity) &&
         GetFileAttributesW(profile) != INVALID_FILE_ATTRIBUTES &&
+        !(GetFileAttributesW(profile) & FILE_ATTRIBUTE_REPARSE_POINT) &&
         GetTokenInformation(token, TokenSessionId, &tokenSession, sizeof(tokenSession), &len) &&
         session == tokenSession && GetTokenInformation(token, TokenUser, data, sizeof(data), &len) &&
         CopySid(sizeof(user), user, ((TOKEN_USER *)data)->User.Sid);
     CloseHandle(token);
-    if (!ok) return 0;
+    if (!ok) return -1;
     ready = CreateEventW(NULL, TRUE, FALSE, NULL);
     if (!ready) return -1;
     watcher = CreateThread(NULL, 0, listen_events, NULL, 0, NULL);
     if (!watcher || WaitForSingleObject(ready, 10000) != WAIT_OBJECT_0) return -1;
     DWORD pid = 0;
-    if (!active() || !GetWindowThreadProcessId(window, &pid) || pid != GetCurrentProcessId()) return 0;
+    if (!InterlockedCompareExchange(&live, 0, 0) ||
+        !GetWindowThreadProcessId(window, &pid) || pid != GetCurrentProcessId()) return -1;
+    if (!active()) {
+        InterlockedExchange(&live, 0);
+        puts("Windows WTS unavailable without verified active unlocked session");
+        return 0;
+    }
     puts("Windows WTS registered, active token session and observer verified");
     return 1;
 }
@@ -126,13 +137,12 @@ static BOOL private_file(void) {
 
 int apb_put(const BYTE *data, size_t len) {
     if (!active() || file != INVALID_HANDLE_VALUE || len != 169) return 0;
-    WCHAR dir[MAX_PATH], name[40], sddl[512];
+    WCHAR name[40], sddl[512];
     GUID guid;
     LPWSTR sid = NULL;
-    DWORD count = GetTempPathW(MAX_PATH, dir);
-    if (!count || count >= MAX_PATH || CoCreateGuid(&guid) != S_OK ||
+    if (CoCreateGuid(&guid) != S_OK ||
         !StringFromGUID2(&guid, name, 40) ||
-        swprintf_s(path, MAX_PATH, L"%lsapb-%ls.tmp", dir, name) < 0 ||
+        swprintf_s(path, MAX_PATH, L"%ls\\apb-%ls.tmp", profile, name) < 0 ||
         !ConvertSidToStringSidW(user, &sid)) return 0;
     int n = swprintf_s(sddl, 512, L"O:%lsD:P(A;;FA;;;%ls)", sid, sid);
     LocalFree(sid);
@@ -142,13 +152,15 @@ int apb_put(const BYTE *data, size_t len) {
     file = CreateFileW(path, GENERIC_READ | GENERIC_WRITE | DELETE, 0, &sa, CREATE_NEW,
                        FILE_FLAG_DELETE_ON_CLOSE | FILE_FLAG_OPEN_REPARSE_POINT, NULL);
     LocalFree(sd);
-    if (file == INVALID_HANDLE_VALUE || !private_file()) return 0;
+    if (file == INVALID_HANDLE_VALUE) return 0;
     DATA_BLOB input = {(DWORD)len, (BYTE *)data}, output = {0};
-    if (!CryptProtectData(&input, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &output)) return 0;
     DWORD written = 0;
-    BOOL ok = WriteFile(file, output.pbData, output.cbData, &written, NULL) &&
+    BOOL ok = private_file() &&
+        CryptProtectData(&input, NULL, NULL, NULL, NULL, CRYPTPROTECT_UI_FORBIDDEN, &output) &&
+        active() && WriteFile(file, output.pbData, output.cbData, &written, NULL) &&
         written == output.cbData && FlushFileBuffers(file);
     LocalFree(output.pbData);
+    if (!ok && CloseHandle(file)) file = INVALID_HANDLE_VALUE;
     return ok;
 }
 
@@ -185,8 +197,9 @@ int apb_remove(void) {
 void apb_stop(void) {
     apb_remove();
     if (watcher) {
-        if (InterlockedCompareExchange(&live, 0, 0)) PostMessageW(window, WM_CLOSE, 0, 0);
-        if (WaitForSingleObject(watcher, 10000) != WAIT_OBJECT_0) ExitProcess(1);
+        InterlockedExchange(&stopping, 1);
+        if (WaitForSingleObject(ready, 0) == WAIT_OBJECT_0 && window) PostMessageW(window, WM_CLOSE, 0, 0);
+        if (WaitForSingleObject(watcher, 10000) != WAIT_OBJECT_0) return;
         CloseHandle(watcher);
     }
     if (ready) CloseHandle(ready);

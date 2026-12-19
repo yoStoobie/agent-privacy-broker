@@ -46,7 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          clang -fobjc-arc -framework AppKit -framework Security scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
+          clang -fobjc-arc -framework AppKit -framework Security -framework LocalAuthentication scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
           "$RUNNER_TEMP/apb-owner"
 
   preview:
@@ -127,7 +127,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          clang -fobjc-arc -framework AppKit -framework Security scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
+          clang -fobjc-arc -framework AppKit -framework Security -framework LocalAuthentication scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
           "$RUNNER_TEMP/apb-owner"
       - name: Exercise Windows preview under scoped outbound blocks
         if: runner.os == 'Windows'

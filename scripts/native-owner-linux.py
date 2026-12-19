@@ -20,23 +20,34 @@ def present(name):
     ).unpack()[0]
 
 
-def revoke(connection, sender, path, interface, signal, args, state):
-    if signal == 'NameOwnerChanged' and args.unpack()[0] == 'org.freedesktop.secrets':
-        state.clear()
+def revoke(connection, sender, path, interface, signal, args, expected):
+    if signal == 'NameOwnerChanged' and args.unpack() == (expected, expected, ''):
+        lost.add(expected)
+        loop.quit()
 
 
-state = ['synthetic']
+peer = Gio.DBusConnection.new_for_address_sync(
+    os.environ['DBUS_SESSION_BUS_ADDRESS'],
+    Gio.DBusConnectionFlags.AUTHENTICATION_CLIENT | Gio.DBusConnectionFlags.MESSAGE_BUS_CONNECTION,
+    None, None
+)
+name = peer.get_unique_name()
+loop = GLib.MainLoop()
+lost = set()
 watch = bus.signal_subscribe(
     'org.freedesktop.DBus', 'org.freedesktop.DBus', 'NameOwnerChanged',
-    '/org/freedesktop/DBus', 'org.freedesktop.secrets', Gio.DBusSignalFlags.NONE, revoke, state
+    '/org/freedesktop/DBus', name, Gio.DBusSignalFlags.NONE, revoke, name
 )
 try:
     if present('org.freedesktop.secrets') or present('org.freedesktop.ScreenSaver'):
         sys.exit('Unexpected service on isolated bus')
-    revoke(bus, None, None, None, 'NameOwnerChanged',
-           GLib.Variant('(sss)', ('org.freedesktop.secrets', ':1.1', '')), state)
-    if not watch or state:
+    if not watch or not present(name):
+        sys.exit('Missing private peer')
+    peer.close_sync(None)
+    GLib.timeout_add(3000, loop.quit)
+    loop.run()
+    if name not in lost or present(name):
         sys.exit('Missing owner loss handling')
-    print('Ubuntu unavailable: isolated bus has no Secret Service or desktop lock provider; owner loss injected only')
+    print('Ubuntu unavailable: no Secret Service or desktop lock provider; private bus peer loss observed')
 finally:
     bus.signal_unsubscribe(watch)

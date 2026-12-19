@@ -191,6 +191,52 @@ fn contains(bytes: &[u8], value: &[u8]) -> bool {
 }
 
 #[test]
+fn owner_restart_requires_password_and_reconciles_generation() -> Result<()> {
+    use crate::owner::Owner;
+    use crate::storage::changes::{Change, Field};
+    let files = Files::new()?;
+    let mut db = files.open("vault", true)?;
+    let password = marker()?;
+    let value = marker()?;
+    let item = Envelope::create(random()?, &password)?;
+    initialize(&mut db, &item.unlock(item.binding, &password)?, 2)?;
+    let read = || Ok(item.encode());
+    let owner = Owner::new(&item, &read)?;
+    let old = owner.unlock(&db, &password)?;
+    let first = owner.change(
+        &mut db,
+        &old,
+        1,
+        Change::Add(Field {
+            kind: 1,
+            class: "synthetic",
+            label: "Example",
+            value: &value,
+        }),
+    )?;
+    drop(owner);
+    drop(db);
+    files.scan(&[&password, &value])?;
+    let mut db = files.open("vault", false)?;
+    let owner = Owner::new(&item, &read)?;
+    assert!(owner.list(&db, &old).is_err());
+    let fresh = owner.unlock(&db, &password)?;
+    assert!(owner.list(&db, &old).is_err());
+    let saved = owner.list(&db, &fresh)?;
+    assert_eq!(saved.generation, 2);
+    assert!(saved.records == first.records);
+    owner.change(&mut db, &fresh, 2, Change::Delete(saved.records[0]))?;
+    drop(owner);
+    drop(db);
+    let db = files.open("vault", false)?;
+    let owner = Owner::new(&item, &read)?;
+    let final_state = owner.list(&db, &owner.unlock(&db, &password)?)?;
+    assert_eq!(final_state.generation, 3);
+    assert!(final_state.records.is_empty());
+    files.scan(&[&password, &value])
+}
+
+#[test]
 fn journal_wal_recovery_and_leakage() -> Result<()> {
     for mode in ["DELETE", "WAL"] {
         let files = Files::new()?;
