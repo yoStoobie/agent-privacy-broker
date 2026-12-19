@@ -31,7 +31,13 @@ Optimized builds run one derivation at a time with 65,536 KiB, three passes, fou
 | Windows 11 Pro 10.0.26300 x64, Core Ultra 9 275HX | 93.240 / 87.037 / 89.918 | 73,900,032 sampled | Rust 1.96.0, MSVC 14.44.35207, local synthetic run. Six tests passed after accounting for Windows SHM locking. |
 | Ubuntu 24.04.5 x64, Xeon Silver 4114 (VM 1) | 372.480 / 429.513 / 446.628 | Unattributed | Rust 1.99.1, six tests and probe passed on the worker. The aggregate child peak of 446,640,128 bytes may include build work. |
 | Ubuntu 24.04.5 x64, Xeon Silver 4114 (VM 2) | 245.527 / 238.686 / 244.773 | 70,070,272 | Rust 1.99.1, probe only, `wait4` on the specific process. |
-| macOS | Pending | Pending | See native CI on the reviewed revision for OS build, architecture, toolchain and timings. Compare process peaks within a platform only. |
+| macOS 15.8.3 24H241, x64 Intel i7-8700B, 14 GiB | 142.953 / 128.803 / 150.797 | 69,206,016 | [Rust 1.100.1, Clang 17, six tests and probe](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50512896610/job/155860911637) |
+| macOS 15.8.3 24H241, arm64 Apple M1 VM, 7 GiB | 120.712 / 150.020 / 180.583 | 70,680,576 | [Rust 1.100.1, Clang 17, six tests and probe](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50512896610/job/155860911745) |
+| macOS 26.7.3 25G342, arm64 Apple M1 VM, 7 GiB | 189.926 / 179.877 / 207.331 | 70,500,352 | [Rust 1.100.1, Clang 21, six tests and probe](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50512896610/job/155860911640) |
+| macOS 26.7.3 25G342, x64 Intel i7-8700B, 14 GiB | 162.988 / 142.091 / 161.461 | 69,197,824 | [Rust 1.100.1, Clang 21, six tests and probe](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50512896610/job/155860911692) |
+| macOS 27.0.1 26A434, arm64 Apple M1 VM, 7 GiB | 202.996 / 169.288 / 200.548 | 70,631,424 | [Rust 1.100.1, Clang 21, six tests and probe](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50512896610/job/155860911655) |
+
+The five Mac samples used the same source tree as draft head 532cadc. The Mac peaks are per-child resident bytes from `wait4`. No allocation failures or timeouts occurred in those trials. Only the macOS 15 arm64 job also exercised the desktop and AppKit keyboard navigation.
 
 The initial Windows QA probe required an unavailable PowerShell version. The updated Windows command passed locally. The first Linux request failed in preparation with a connection reset before any test. The two successful worker samples used different VMs. Neither the workstation nor the VMs establish general hardware targets. Allocation failure, cancellation during derivation and manual platform review remain unmeasured.
 
