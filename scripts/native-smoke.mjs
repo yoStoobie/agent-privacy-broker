@@ -48,7 +48,8 @@ if (!['darwin', 'win32'].includes(process.platform)) {
   throw new Error('No native smoke probe for this platform')
 }
 
-const env = process.platform === 'win32'
+const ordinaryStartup = process.env.APB_CI_WEBVIEW && process.argv[2] === '--ordinary-startup'
+const env = process.platform === 'win32' && !ordinaryStartup
   ? { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: offlineArguments }
   : process.env
 const child = spawn(binary, [], { stdio: 'ignore', env })

@@ -57,6 +57,13 @@ function Get-BlockedTraffic($program, $role) {
   return $counts.TCP + $counts.UDP + $counts.Other
 }
 
+function Assert-OfflineStartup($status) {
+  $blocked = Get-BlockedTraffic $preview 'preview'
+  $blocked += Get-BlockedTraffic $webview 'WebView2'
+  if ($status) { throw 'Windows smoke failed' }
+  if ($blocked) { throw 'Windows firewall blocked outbound traffic during smoke' }
+}
+
 $rules = @()
 try {
   foreach ($program in $preview, $webview) {
@@ -70,11 +77,13 @@ try {
   $env:APB_CI_WEBVIEW = $webview
   Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
   node scripts/verify.mjs smoke
-  $status = $LASTEXITCODE
-  $blocked = Get-BlockedTraffic $preview 'preview'
-  $blocked += Get-BlockedTraffic $webview 'WebView2'
-  if ($status) { throw 'Windows smoke failed' }
-  if ($blocked) { throw 'Windows firewall blocked outbound traffic during smoke' }
+  Assert-OfflineStartup $LASTEXITCODE
+
+  if ($env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) { throw 'Unexpected inherited browser overrides' }
+  $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-ordinary"
+  Write-Output 'Windows ordinary startup under the same outbound blocks without smoke proxy overrides'
+  node scripts/native-smoke.mjs --ordinary-startup
+  Assert-OfflineStartup $LASTEXITCODE
 } finally {
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
 }
