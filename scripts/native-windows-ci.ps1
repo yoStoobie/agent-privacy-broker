@@ -23,6 +23,31 @@ if (!$profiles.Count -or (Get-NetFirewallProfile -PolicyStore ActiveStore -Name 
   throw 'Active firewall required for the offline smoke test'
 }
 
+function Get-BlockedTraffic($program, $role) {
+  try {
+    $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
+    if ($LASTEXITCODE -ne 0) { throw 'Query failed' }
+    $xml = [xml]($raw -join "`n")
+    if (!$xml.SelectSingleNode('//netEvents')) { throw 'Unexpected event format' }
+    $counts = @{ TCP = 0; UDP = 0; Other = 0 }
+    foreach ($event in $xml.SelectNodes("//*[type='FWPM_NET_EVENT_TYPE_CLASSIFY_DROP']")) {
+      if ($event.classifyDrop.msFwpDirection -eq 'MS_FWP_DIRECTION_IN' -or $event.classifyDrop.isLoopback -eq 'true') { continue }
+      if ($event.classifyDrop.msFwpDirection -ne 'MS_FWP_DIRECTION_OUT' -or $event.classifyDrop.isLoopback -ne 'false') {
+        throw 'Unknown direction'
+      }
+      switch ($event.header.ipProtocol) {
+        '6' { $counts.TCP++ }
+        '17' { $counts.UDP++ }
+        default { $counts.Other++ }
+      }
+    }
+  } catch {
+    throw 'Cannot verify filtered Windows firewall events'
+  }
+  Write-Host "WFP outbound drops for $role TCP=$($counts.TCP) UDP=$($counts.UDP) other=$($counts.Other)"
+  return $counts.TCP + $counts.UDP + $counts.Other
+}
+
 $rules = @()
 try {
   foreach ($program in $preview, $webview) {
@@ -36,7 +61,11 @@ try {
   $env:APB_CI_WEBVIEW = $webview
   Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
   node scripts/verify.mjs smoke
-  if ($LASTEXITCODE) { throw 'Windows smoke failed' }
+  $status = $LASTEXITCODE
+  $blocked = Get-BlockedTraffic $preview 'preview'
+  $blocked += Get-BlockedTraffic $webview 'WebView2'
+  if ($status) { throw 'Windows smoke failed' }
+  if ($blocked) { throw 'Windows firewall blocked outbound traffic during smoke' }
 } finally {
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
 }
