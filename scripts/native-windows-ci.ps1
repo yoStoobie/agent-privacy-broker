@@ -29,59 +29,68 @@ function Get-AuditPath($program) {
   return ($device.ToString() + $program.Substring(2)).ToLowerInvariant()
 }
 
-function Get-BlockedTraffic($program, $role) {
-  $stage = 'query'
-  try {
-    $path = Get-AuditPath $program
-    $raw = netsh.exe wfp show netevents file=- "appid=$path" timewindow=180 2>$null
-    if ($LASTEXITCODE -ne 0) {
-      Write-Host "WFP device path query failed for $role, checking the same image by drive path"
-      $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
+Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+
+public static class PreviewFirewall {
+    const string Dll = "fwpuclnt.dll";
+    const uint UInt32Type = 3, BlobType = 12, ClassifyDrop = 3;
+    static readonly Guid AppId = new Guid("d78e1e87-8644-4ea5-9437-d809ecefc971");
+    static readonly Guid EventType = new Guid("206e9996-490e-40cf-b831-b38641eb6fcb");
+
+    [StructLayout(LayoutKind.Sequential)]
+    struct Value { public uint Type; public IntPtr Data; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Condition { public Guid Key; public uint Match; public Value Value; }
+    [StructLayout(LayoutKind.Sequential)]
+    struct Query { public long Start, End; public uint Count; public IntPtr Conditions; }
+
+    [DllImport(Dll)] static extern uint FwpmEngineOpen0(IntPtr server, uint auth, IntPtr identity, IntPtr session, out IntPtr engine);
+    [DllImport(Dll)] static extern uint FwpmEngineGetOption0(IntPtr engine, uint option, out IntPtr value);
+    [DllImport(Dll)] static extern uint FwpmEngineClose0(IntPtr engine);
+    [DllImport(Dll, CharSet=CharSet.Unicode, ExactSpelling=true)]
+    static extern uint FwpmGetAppIdFromFileName0(string path, out IntPtr app);
+    [DllImport(Dll)] static extern uint FwpmNetEventCreateEnumHandle0(IntPtr engine, ref Query query, out IntPtr handle);
+    [DllImport(Dll)] static extern uint FwpmNetEventEnum0(IntPtr engine, IntPtr handle, uint limit, out IntPtr events, out uint count);
+    [DllImport(Dll)] static extern uint FwpmNetEventDestroyEnumHandle0(IntPtr engine, IntPtr handle);
+    [DllImport(Dll)] static extern void FwpmFreeMemory0(ref IntPtr ptr);
+
+    static void Check(uint code, string step) {
+        if (code != 0) throw new InvalidOperationException($"WFP {step} failed ({code})");
     }
-    if ($LASTEXITCODE -ne 0) {
-      $reason = switch -Regex ($raw -join ' ') {
-        'denied|elevation' { 'access'; break }
-        'invalid handle|handle is invalid' { 'handle'; break }
-        'incorrect parameter|parameter is incorrect' { 'parameter'; break }
-        'invalid.*appid|appid.*invalid' { 'image'; break }
-        'invalid.*timewindow|timewindow.*invalid' { 'window'; break }
-        'invalid|incorrect|parameter|syntax' { 'arguments'; break }
-        'disabled|not enabled' { 'disabled'; break }
-        'not found|cannot find|does not exist' { 'missing'; break }
-        'no .*events' { 'empty'; break }
-        default { 'unknown' }
-      }
-      $stage = "query exit $LASTEXITCODE $reason"
-      throw 'Query failed'
+
+    public static bool HasDrop(string image, long start) {
+        IntPtr engine = IntPtr.Zero, handle = IntPtr.Zero, app = IntPtr.Zero, events = IntPtr.Zero, option = IntPtr.Zero;
+        GCHandle pinned = default;
+        try {
+            Check(FwpmEngineOpen0(IntPtr.Zero, 10, IntPtr.Zero, IntPtr.Zero, out engine), "open");
+            Check(FwpmEngineGetOption0(engine, 0, out option), "collection check");
+            var setting = Marshal.PtrToStructure<Value>(option);
+            if (setting.Type != UInt32Type || unchecked((uint)setting.Data.ToInt64()) != 1)
+                throw new InvalidOperationException("WFP event collection unavailable");
+            Check(FwpmGetAppIdFromFileName0(image, out app), "application lookup");
+            var conditions = new[] {
+                new Condition { Key = AppId, Value = new Value { Type = BlobType, Data = app } },
+                new Condition { Key = EventType, Value = new Value { Type = UInt32Type, Data = (IntPtr)ClassifyDrop } }
+            };
+            pinned = GCHandle.Alloc(conditions, GCHandleType.Pinned);
+            var query = new Query { Start = start, End = DateTime.UtcNow.ToFileTimeUtc(),
+                                    Count = (uint)conditions.Length, Conditions = pinned.AddrOfPinnedObject() };
+            Check(FwpmNetEventCreateEnumHandle0(engine, ref query, out handle), "filter");
+            Check(FwpmNetEventEnum0(engine, handle, 1, out events, out uint count), "drop lookup");
+            return count != 0;
+        } finally {
+            if (events != IntPtr.Zero) FwpmFreeMemory0(ref events);
+            if (handle != IntPtr.Zero) FwpmNetEventDestroyEnumHandle0(engine, handle);
+            if (pinned.IsAllocated) pinned.Free();
+            if (app != IntPtr.Zero) FwpmFreeMemory0(ref app);
+            if (option != IntPtr.Zero) FwpmFreeMemory0(ref option);
+            if (engine != IntPtr.Zero) FwpmEngineClose0(engine);
+        }
     }
-    $text = ($raw -join "`n").Replace([string][char]0, '').Trim().TrimStart([char]0xfeff)
-    $stage = 'no event document'
-    $first = $text.IndexOf('<')
-    $last = $text.LastIndexOf('>')
-    if ($first -lt 0 -or $last -le $first) { throw 'No XML' }
-    $stage = 'event document parsing'
-    $xml = [xml]$text.Substring($first, $last - $first + 1)
-    $stage = 'event container'
-    if (!$xml.SelectSingleNode('//netEvents')) { throw 'Unexpected event format' }
-    $stage = 'event classification'
-    $counts = @{ TCP = 0; UDP = 0; Other = 0 }
-    foreach ($event in $xml.SelectNodes("//*[type='FWPM_NET_EVENT_TYPE_CLASSIFY_DROP']")) {
-      if ($event.classifyDrop.msFwpDirection -eq 'MS_FWP_DIRECTION_IN' -or $event.classifyDrop.isLoopback -eq 'true') { continue }
-      if ($event.classifyDrop.msFwpDirection -ne 'MS_FWP_DIRECTION_OUT' -or $event.classifyDrop.isLoopback -ne 'false') {
-        throw 'Unknown direction'
-      }
-      switch ($event.header.ipProtocol) {
-        '6' { $counts.TCP++ }
-        '17' { $counts.UDP++ }
-        default { $counts.Other++ }
-      }
-    }
-  } catch {
-    throw "Cannot verify filtered Windows firewall events for $role at $stage"
-  }
-  Write-Host "WFP outbound drops for $role TCP=$($counts.TCP) UDP=$($counts.UDP) other=$($counts.Other)"
-  return $counts.TCP + $counts.UDP + $counts.Other
 }
+'@
 
 $subcategory = '{0CCE9226-69AE-11D9-BED3-505054503030}'
 function Get-ConnectionAudit {
@@ -165,6 +174,7 @@ try {
     $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
     if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'Outbound block unavailable' }
   }
+  $start = [DateTime]::UtcNow.ToFileTimeUtc()
   $prior = Get-ConnectionAudit
   try {
     Set-ConnectionAudit 3
@@ -187,9 +197,10 @@ try {
     Set-ConnectionAudit $prior
     Write-Host 'WFP connection auditing restored'
   }
-  $blocked = Get-BlockedTraffic $preview 'preview'
-  $blocked += Get-BlockedTraffic $webview 'WebView2'
-  if ($proxyFailed -or $ordinaryFailed -or $blocked) { throw 'Windows smoke failed or connection activity observed' }
+  if ([PreviewFirewall]::HasDrop($preview, $start)) { throw 'WFP drop recorded for preview' }
+  if ([PreviewFirewall]::HasDrop($webview, $start)) { throw 'WFP drop recorded for WebView2' }
+  Write-Host 'WFP no recorded drops for preview or private WebView2'
+  if ($proxyFailed -or $ordinaryFailed) { throw 'Windows smoke failed or connection activity observed' }
 } finally {
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
 }
