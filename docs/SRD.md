@@ -119,7 +119,7 @@ M4B required for synthetic preview and integration; M6 adds vetted mounted mode.
 
 ## 6D. Veil — local control of model context
 
-[Veil](VEIL.md) specifies the M4C synthetic preview. The owner should be able to ask a question about private material, inspect the exact proposed disclosure and read a useful answer locally. A provider can analyze everything it receives, including the relationships between aliases. If the task itself is confidential, keep it local. FR-007/008, FR-011, FR-016, FR-030 and FR-047 still apply.
+[Veil](VEIL.md) covers the M4C synthetic preview, M6 provider qualification and M7 release evidence. The owner should be able to ask a question about private material, inspect the exact proposed disclosure and read a useful answer locally. A provider can analyze everything it receives, including the relationships between aliases. If the task itself is confidential, keep it local. FR-007/008, FR-011, FR-016, FR-030 and FR-047 still apply.
 
 | ID | P | Requirement | Acceptance evidence |
 |---|---|---|---|
@@ -128,12 +128,23 @@ M4B required for synthetic preview and integration; M6 adds vetted mounted mode.
 | FR-051 | P0 | Issue random per-session aliases for selected entities. Keep the mapping in trusted memory. Exclude credentials from substitution and restoration. | Reuse across turns, distinguish homonyms, rotate across clients and sessions, reject collisions and forged aliases. |
 | FR-052 | P0 | Default to Strict. Require explicit selection of Veiled. Local Only forbids remote processing. Never silently weaken the policy. | Compare the same task across modes, including uncertain text, unavailable local processing and a mid-turn mode change. |
 | FR-053 | P0 | Show the final model request in the trusted chat and require a single-use decision bound to its bytes and destination. | Compare approved and captured fixture bytes. Mutate history, headers, model, tool schema, source version or target. Deny changes, replay and expired grants. |
-| FR-054 | P0 | Restrict each adapter to its registered protocol and local fixture. No alternate endpoint, background upload, passthrough credential or generic proxy. | Exercise Messages and Responses independently. Deny unexpected paths, redirects, retries, side channels and unsupported transports. |
+| FR-054 | P0 | Pin each adapter to its registered protocol and destination. M4C, development, CI and M6 CLI integration tests use local fixtures only. No alternate endpoint, background upload, passthrough credential or generic proxy. | Exercise Messages and Responses independently. Deny unexpected paths, redirects, retries, side channels and unsupported transports. |
 | FR-055 | P0 | Keep agent history sanitized. Restore only approved display labels in inert owner text. No executable output or reverse lookup. | Split aliases across stream chunks. Try links, code, tool calls, foreign aliases and incomplete replies. Inspect the next turn for restored data. |
 | FR-056 | P0 | Invalidate mappings, grants and pending work on session end, lock, revocation, timeout or restart. Minimize audit under FR-012. | Race cancel with dispatch, simulate disconnect and crash, verify no automatic resume, stale display or payload in storage or diagnostics. |
 | FR-057 | P0 | Preserve useful relationships across turns and explain when a task requires withheld facts. Keep calculations local or decline. | Complete the [worked task](VEIL.md#worked-task) with both fixtures. Withhold a required comparison and verify a clear refusal without invented values. |
-| FR-058 | P1 | Qualify each actual CLI version, OS, authentication path and feature set independently before offering protected use. | M6 review requires native evidence for confinement, pre-send storage, approval identity and all outbound traffic. Unknown combinations remain disabled. |
+| FR-058 | P1 | Qualify each actual CLI version, OS, authentication path and feature set independently. Require separate live synthetic evidence for each provider before M7 approval. | APB-64 and APB-65 verify confinement, pre-send storage, approval identity and outbound traffic against local mocks. APB-66 and APB-67 require the [M6 provider checks](VEIL.md#m6-provider-qualification). Unknown combinations remain disabled. |
 | NFR-15 | P0 | Measure leakage, utility, accessibility and cost of local processing separately for each profile and platform. | Apply the [M4C exit gate](VEIL.md#m4c-exit-gate) and publish only aggregate synthetic results and gaps. |
+
+### M6 live evaluation requirements
+
+NFR-12 remains in force. Development and CI integration tests use no real endpoints. The proposed live evaluation is a separate owner-operated activity. It stays blocked until independent security review, written maintainer authorization and resolution of any conflict with [AGENTS.md](../AGENTS.md) and NFR-12. Neither a ticket nor this specification grants credential or network access.
+
+| Live evidence required | Prerequisites | Acceptance |
+|---|---|---|
+| APB-66 · Anthropic Claude Messages API | APB-64 Claude Code pass for the exact profile and APB-45 destination and transport controls | Exercise the reviewed Messages path through Veil. Validate system content, blocks, tools, query, version headers and complete text events. Keep token counting local or deny it. |
+| APB-67 · OpenAI Responses API | APB-65 Codex CLI pass for the exact profile and APB-45 destination and transport controls | Exercise the reviewed Responses path through Veil. Validate instructions, typed items, tools, metadata and complete text events. Require `store: false` and local history. Reject remote state and reconnects. |
+
+Both paths must pass the [two-turn task](VEIL.md#worked-task) with synthetic inputs, correct alias relationships and owner-only restoration. Require zero protected marker disclosures, one exact approved request per grant, zero sends on pre-dispatch denial and no automatic retry or fallback. Retain only redacted evidence of provider completion and outcomes.
 
 ## M0 verification map
 
@@ -153,5 +164,7 @@ The [review record](../changes/APB-8.md) links build and startup evidence. Each 
 | NFR-12 | [Verification lanes](DEVELOPMENT.md) use synthetic fixtures with ephemeral loopback ports | Dependency acquisition and advisory checks need network access. Runtime fixtures use loopback only |
 
 ## 7. Release acceptance
+
+**M7 real-data gate (APB-50).** Before any real-data approval, an independent reviewer must verify passing APB-66 **and** APB-67 results on the release candidate or a documented equivalent. [Requalify affected paths](VEIL.md#m7-real-data-decision) if relevant inputs change or equivalence is uncertain. Mocks, direct calls outside Veil, skipped or disabled profiles and ticket closure alone cannot satisfy this gate. Missing, failed or stale evidence blocks approval. The owner must separately approve real-data use in writing.
 
 Preview must pass entire P0 requirements and OS CI/smoke; synthetic-only demos; docs prominently warn pre-audit. Beta adds P1 requirements as applicable, packaging signatures and usable recovery. Real-data release requires independent threat review and penetration assessment on each supported platform, all critical/high security defects resolved or functionality disabled, documented residual risks, tested incident and update process, and explicit maintainer signoff. No "zero knowledge", "unhackable", or "guaranteed privacy" marketing.
