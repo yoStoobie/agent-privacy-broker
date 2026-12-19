@@ -185,6 +185,18 @@ tr:has(.pending) .event-icon { background: #292b43; color: #b8afff; }
 .badge.pending { background: #372e22; color: var(--amber); }
 .badge.complete { background: #15322e; color: var(--mint); }
 .preview { padding: 20px; }
+.owner { overflow: hidden; }
+.owner .vault { padding: 26px max(28%, 112px) 26px 24px; }
+.owner .vault-art { width: min(22%, 100px); top: 50%; transform: translateY(-50%); }
+.owner .vault h2 { color: var(--mint); font-size: 22px; }
+.owner p { margin-top: 8px; max-width: 62ch; }
+.owner ol { margin: 0; padding: 0 24px 0 48px; }
+.owner li { padding: 18px 0 18px 8px; color: var(--muted); }
+.owner li + li { border-top: 1px solid var(--line); }
+.owner li::marker { color: var(--mint); font-weight: 600; }
+.owner strong { display: block; color: var(--ink); margin-bottom: 4px; }
+.lock-help { padding: 24px; color: var(--muted); }
+.lock-help h2 { color: var(--ink); }
 .preview p { margin-bottom: 20px; }
 .preview li { padding: 14px 0; gap: 10px; color: var(--muted); border-top: 1px solid var(--line); }
 button:disabled { cursor: not-allowed; border-style: dashed; background: transparent; color: var(--muted); }
