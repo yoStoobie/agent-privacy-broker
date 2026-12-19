@@ -86,7 +86,15 @@ if ($handle -eq 0) { Fail 'preview window has no handle' }
 if ($window.Current.IsOffscreen) { Fail 'preview window is offscreen' }
 
 [void][Apb.Native]::SetForegroundWindow([IntPtr]$handle)
-if (-not (Wait-For { Test-Foreground $handle })) { Fail 'preview window did not become the foreground window' }
+if (-not (Wait-For { Test-Foreground $handle })) {
+  $documents = $window.FindAll($tree::Descendants, [System.Windows.Automation.PropertyCondition]::new(
+    $ae::ControlTypeProperty, [System.Windows.Automation.ControlType]::Document
+  ))
+  if ($documents.Count -ne 1) { Fail 'expected one preview document for keyboard focus' }
+  $documents[0].SetFocus()
+  if (-not (Wait-For { Test-Foreground $handle })) { Fail 'preview window did not become the foreground window' }
+  Write-Output 'preview document acquired foreground focus'
+}
 
 $reached = $false
 for ($attempt = 0; $attempt -lt 3 -and -not $reached; $attempt++) {

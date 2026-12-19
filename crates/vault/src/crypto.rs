@@ -1,0 +1,236 @@
+use crate::{Denied, Result};
+use aes_gcm::{
+    aead::{Aead, Payload},
+    Aes256Gcm, KeyInit,
+};
+use argon2::{Algorithm, Argon2, AssociatedData, Block, Params, ParamsBuilder, Version};
+use hkdf::Hkdf;
+use sha2::Sha256;
+use zeroize::Zeroizing;
+
+pub type Id = [u8; 16];
+pub type Key = Zeroizing<[u8; 32]>;
+pub const HEADER: usize = 59;
+const PROFILE: [u32; 3] = [65536, 3, 4];
+
+pub fn random<const N: usize>() -> Result<[u8; N]> {
+    let mut bytes = [0; N];
+    getrandom::fill(&mut bytes).map_err(|_| Denied)?;
+    Ok(bytes)
+}
+
+pub fn fresh_key() -> Result<Key> {
+    let mut key = Key::default();
+    getrandom::fill(&mut *key).map_err(|_| Denied)?;
+    Ok(key)
+}
+
+fn derive(ctx: &Argon2<'_>, password: &[u8], salt: &[u8], blocks: usize) -> Result<Key> {
+    let mut memory = Zeroizing::new(Vec::new());
+    memory.try_reserve_exact(blocks).map_err(|_| Denied)?;
+    memory.resize(blocks, Block::default());
+    let mut key = Key::default();
+    ctx.hash_password_into_with_memory(password, salt, key.as_mut(), memory.as_mut_slice())
+        .map_err(|_| Denied)?;
+    Ok(key)
+}
+
+pub fn password_key(password: &[u8], salt: &Id) -> Result<Key> {
+    let [memory, passes, lanes] = PROFILE;
+    let params = Params::new(memory, passes, lanes, Some(32)).map_err(|_| Denied)?;
+    derive(
+        &Argon2::new(Algorithm::Argon2id, Version::V0x13, params),
+        password,
+        salt,
+        memory as usize,
+    )
+}
+
+pub struct Header {
+    pub purpose: u8,
+    pub vault: Id,
+    pub key: Id,
+    pub generation: u64,
+}
+
+impl Header {
+    fn prefix(&self) -> Vec<u8> {
+        let mut out = vec![1, 1, self.purpose];
+        out.extend(self.vault);
+        out.extend(self.key);
+        out.extend(self.generation.to_be_bytes());
+        out
+    }
+
+    fn bytes(&self, nonce: [u8; 12], len: u32) -> Vec<u8> {
+        let mut out = self.prefix();
+        out.extend(nonce);
+        out.extend(len.to_be_bytes());
+        out
+    }
+
+    pub fn index_key(&self, root: &Root, salt: &[u8]) -> Result<Key> {
+        let mut key = Key::default();
+        let mut info = self.prefix();
+        info.extend(root.id);
+        Hkdf::<Sha256>::new(Some(salt), &root.key[..])
+            .expand(&info, key.as_mut())
+            .map_err(|_| Denied)?;
+        Ok(key)
+    }
+
+    pub fn seal(&self, key: &Key, context: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
+        let nonce = random()?;
+        let mut out = self.bytes(nonce, (msg.len() + 16).try_into().map_err(|_| Denied)?);
+        let aad = [out.as_slice(), context].concat();
+        let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| Denied)?;
+        let encrypted = cipher
+            .encrypt(&nonce.into(), Payload { msg, aad: &aad })
+            .map_err(|_| Denied)?;
+        out.extend(encrypted);
+        Ok(out)
+    }
+
+    pub fn open(&self, key: &Key, context: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        let msg = blob.get(HEADER..).ok_or(Denied)?;
+        let nonce: [u8; 12] = blob[43..55].try_into().map_err(|_| Denied)?;
+        if msg.len() < 16
+            || self.bytes(nonce, msg.len().try_into().map_err(|_| Denied)?) != blob[..HEADER]
+        {
+            return Err(Denied);
+        }
+        let aad = [&blob[..HEADER], context].concat();
+        let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| Denied)?;
+        cipher
+            .decrypt(&nonce.into(), Payload { msg, aad: &aad })
+            .map(Zeroizing::new)
+            .map_err(|_| Denied)
+    }
+}
+
+pub struct Root {
+    pub vault: Id,
+    pub id: Id,
+    pub key: Key,
+}
+
+pub struct Envelope {
+    pub header: Header,
+    pub binding: Id,
+    pub master: Id,
+    pub salt: Id,
+    pub profile: [u32; 3],
+    pub blob: Vec<u8>,
+}
+
+impl Envelope {
+    fn context(&self) -> Vec<u8> {
+        let mut aad = self.binding.to_vec();
+        aad.extend(self.master);
+        aad.extend([2, 19]);
+        aad.extend(self.salt);
+        for n in self.profile {
+            aad.extend(n.to_be_bytes());
+        }
+        aad
+    }
+
+    pub fn create(binding: Id, password: &[u8]) -> Result<Self> {
+        let mut item = Self {
+            header: Header {
+                purpose: 1,
+                vault: random()?,
+                key: random()?,
+                generation: 1,
+            },
+            binding,
+            master: random()?,
+            salt: random()?,
+            profile: PROFILE,
+            blob: Vec::new(),
+        };
+        let key = password_key(password, &item.salt)?;
+        item.blob = item.header.seal(&key, &item.context(), &fresh_key()?[..])?;
+        Ok(item)
+    }
+
+    pub fn unlock(&self, binding: Id, password: &[u8]) -> Result<Root> {
+        if self.binding != binding
+            || self.header.purpose != 1
+            || self.header.generation != 1
+            || self.profile != PROFILE
+            || self.blob.len() != HEADER + 48
+            || self.blob[..43] != self.header.prefix()
+        {
+            return Err(Denied);
+        }
+        let wrapping = password_key(password, &self.salt)?;
+        let plain = self.header.open(&wrapping, &self.context(), &self.blob)?;
+        let mut key = Key::default();
+        key.copy_from_slice(&plain);
+        Ok(Root {
+            vault: self.header.vault,
+            id: self.master,
+            key,
+        })
+    }
+}
+
+pub fn vectors() -> Result<()> {
+    let cipher = Aes256Gcm::new_from_slice(&[0; 32]).map_err(|_| Denied)?;
+    let tag = cipher
+        .encrypt(&[0; 12].into(), &[][..])
+        .map_err(|_| Denied)?;
+    let mut out = [0; 42];
+    Hkdf::<Sha256>::new(
+        Some(&[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]),
+        &[0x0b; 22],
+    )
+    .expand(
+        &[240, 241, 242, 243, 244, 245, 246, 247, 248, 249],
+        &mut out,
+    )
+    .map_err(|_| Denied)?;
+    let params = ParamsBuilder::new()
+        .m_cost(32)
+        .t_cost(3)
+        .p_cost(4)
+        .data(AssociatedData::new(&[4; 12]).map_err(|_| Denied)?)
+        .build()
+        .map_err(|_| Denied)?;
+    let ctx = Argon2::new_with_secret(&[3; 8], Algorithm::Argon2id, Version::V0x13, params)
+        .map_err(|_| Denied)?;
+    let key = derive(&ctx, &[1; 32], &[2; 16], 32)?;
+    let header = Header {
+        purpose: 1,
+        vault: [0; 16],
+        key: [0; 16],
+        generation: 1,
+    };
+    let mut golden = [0; HEADER];
+    golden[..3].fill(1);
+    golden[42] = 1;
+    golden[58] = 48;
+    if header.bytes([0; 12], 48) != golden
+        || tag
+            != [
+                0x53, 0x0f, 0x8a, 0xfb, 0xc7, 0x45, 0x36, 0xb9, 0xa9, 0x63, 0xb4, 0xf1, 0xc4, 0xcb,
+                0x73, 0x8b,
+            ]
+        || out
+            != [
+                0x3c, 0xb2, 0x5f, 0x25, 0xfa, 0xac, 0xd5, 0x7a, 0x90, 0x43, 0x4f, 0x64, 0xd0, 0x36,
+                0x2f, 0x2a, 0x2d, 0x2d, 0x0a, 0x90, 0xcf, 0x1a, 0x5a, 0x4c, 0x5d, 0xb0, 0x2d, 0x56,
+                0xec, 0xc4, 0xc5, 0xbf, 0x34, 0x00, 0x72, 0x08, 0xd5, 0xb8, 0x87, 0x18, 0x58, 0x65,
+            ]
+        || *key
+            != [
+                0x0d, 0x64, 0x0d, 0xf5, 0x8d, 0x78, 0x76, 0x6c, 0x08, 0xc0, 0x37, 0xa3, 0x4a, 0x8b,
+                0x53, 0xc9, 0xd0, 0x1e, 0xf0, 0x45, 0x2d, 0x75, 0xb6, 0x5e, 0xb5, 0x25, 0x20, 0xe9,
+                0x6b, 0x01, 0xe6, 0x59,
+            ]
+    {
+        return Err(Denied);
+    }
+    Ok(())
+}

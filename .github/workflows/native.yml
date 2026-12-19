@@ -8,6 +8,41 @@ on:
 permissions: {}
 
 jobs:
+  mac-vault:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: macos-15-intel, major: 15, arch: x86_64}
+          - {os: macos-26-intel, major: 26, arch: x86_64}
+          - {os: macos-26, major: 26, arch: arm64}
+          - {os: xcode-27, major: 27, arch: arm64}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    env:
+      CARGO_BUILD_JOBS: '3'
+      GIT_TERMINAL_PROMPT: '0'
+    steps:
+      - name: Check out the public commit without credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = "${{ matrix.arch }}"
+          test "$(sw_vers -productVersion | cut -d. -f1)" = "${{ matrix.major }}"
+          git init --quiet
+          git config core.autocrlf false
+          git -c credential.helper= fetch --no-tags --depth=1 "https://github.com/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --quiet --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Check dependencies and measure the synthetic vault
+        shell: bash
+        run: |
+          set -euo pipefail
+          node scripts/advisories.mjs
+          cargo test --locked --release -p apb-vault -- --test-threads=1
+          cargo build --locked --release -p apb-vault
+          pwsh -NoProfile -File scripts/native-vault.ps1
+
   preview:
     strategy:
       fail-fast: false

@@ -9,7 +9,7 @@ import { check, publicPins } from '../../scripts/dependency-check.mjs'
 const source = resolve(import.meta.dirname, '../..')
 const files = [
   'Cargo.toml', 'Cargo.lock', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml',
-  'apps/desktop/package.json', 'apps/desktop/src-tauri/Cargo.toml'
+  'apps/desktop/package.json', 'apps/desktop/src-tauri/Cargo.toml', 'crates/vault/Cargo.toml', '.cargo/config.toml'
 ]
 
 function workspace(mutate = () => {}) {
@@ -54,10 +54,16 @@ test('reviewed workspace passes and exports both public ecosystems', () => {
     assert.ok(pins.some(pin => pin.ecosystem === 'npm' && pin.name === 'react'))
     assert.ok(pins.some(pin => pin.ecosystem === 'crates.io' && pin.name === 'tauri'))
     assert.ok(!pins.some(pin => pin.name === 'apb-desktop'))
+    assert.ok(!pins.some(pin => pin.name === 'apb-vault'))
+    assert.ok(pins.some(pin => pin.name === 'aes-gcm' && pin.version === '0.11.1'))
   })
 })
 
 test('lockfile pin drift is denied', () => {
+  withRoot(root => edit(root, 'crates/vault/Cargo.toml', text => text.replace('"=0.11.1"', '"0.11.1"')), root => {
+    review(root)
+    assert.throws(() => check(root), /not pinned/)
+  })
   withRoot(root => edit(root, 'pnpm-lock.yaml', text => text.replace('specifier: 19.3.1\n        version: 19.3.1\n', 'specifier: 19.3.1\n        version: 19.3.0\n')), root => {
     review(root)
     assert.throws(() => check(root), /Lockfile pin drift: react/)

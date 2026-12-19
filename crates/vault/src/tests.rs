@@ -1,0 +1,260 @@
+use super::*;
+use crate::crypto::{vectors, Envelope};
+use rusqlite::OpenFlags;
+use std::{fs, path::PathBuf};
+
+fn root() -> Result<Root> {
+    Ok(Root {
+        vault: random()?,
+        id: random()?,
+        key: fresh_key()?,
+    })
+}
+
+fn marker() -> Result<Vec<u8>> {
+    Ok(format!("SYNTHETIC-{:032x}", u128::from_be_bytes(random()?)).into_bytes())
+}
+
+#[test]
+fn published_vectors_and_encoding() -> Result<()> {
+    vectors()
+}
+
+#[test]
+fn password_binding_and_limits() -> Result<()> {
+    let binding = random()?;
+    let password = marker()?;
+    let mut envelope = Envelope::create(binding, &password)?;
+    envelope.unlock(binding, &password)?;
+    assert!(envelope.unlock(random()?, &password).is_err());
+    assert!(envelope.unlock(binding, &marker()?).is_err());
+    envelope.master[0] ^= 1;
+    assert!(envelope.unlock(binding, &password).is_err());
+    envelope.master[0] ^= 1;
+    envelope.profile[0] = u32::MAX;
+    assert!(envelope.unlock(binding, &password).is_err());
+    envelope.profile[0] = 65536;
+    envelope.blob[1] ^= 1;
+    assert!(envelope.unlock(binding, &password).is_err());
+    Ok(())
+}
+
+#[test]
+fn reject_substitution_truncation_and_missing_rows() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let root = root()?;
+    initialize(&mut db, &root, 2)?;
+    let a = random()?;
+    let b = random()?;
+    write(&mut db, &root, 1, a, 0, &marker()?)?;
+    write(&mut db, &root, 2, b, 0, &marker()?)?;
+    let head = manifest(&db)?;
+    let blob: Vec<u8> = db.query_row("SELECT data FROM records WHERE id=?1", [a], |r| r.get(0))?;
+    for i in [0, 1, 2, 3, 19, 42, 43, 58, HEADER, blob.len() - 1] {
+        let mut bad = blob.clone();
+        bad[i] ^= 1;
+        db.execute("UPDATE records SET data=?1 WHERE id=?2", params![bad, a])?;
+        assert!(verify(&db, &root).is_err());
+    }
+    for n in [0, 1, HEADER - 1, HEADER, blob.len() - 1] {
+        db.execute(
+            "UPDATE records SET data=?1 WHERE id=?2",
+            params![&blob[..n], a],
+        )?;
+        assert!(verify(&db, &root).is_err());
+    }
+    db.execute("UPDATE records SET data=?1 WHERE id=?2", params![blob, a])?;
+    verify(&db, &root)?;
+    for i in [0, 32, 33, 34, 35, 36, 52, 75, 76, 91, head.len() - 1] {
+        let mut bad = head.clone();
+        bad[i] ^= 1;
+        db.execute("UPDATE head SET data=?1", [bad])?;
+        assert!(verify(&db, &root).is_err());
+    }
+    for n in [0, 32, 33, 33 + HEADER, head.len() - 1] {
+        db.execute("UPDATE head SET data=?1", [&head[..n]])?;
+        assert!(verify(&db, &root).is_err());
+    }
+    db.execute("UPDATE head SET data=?1", [head])?;
+    verify(&db, &root)?;
+    db.execute(
+        "UPDATE records SET id=?2 WHERE id=?1",
+        params![a, [0u8; 16]],
+    )?;
+    db.execute("UPDATE records SET id=?1 WHERE id=?2", params![a, b])?;
+    db.execute(
+        "UPDATE records SET id=?1 WHERE id=?2",
+        params![b, [0u8; 16]],
+    )?;
+    assert!(verify(&db, &root).is_err());
+    db.execute("DELETE FROM records WHERE id=?1", [a])?;
+    assert!(verify(&db, &root).is_err());
+    Ok(())
+}
+
+#[test]
+fn edits_rotate_keys_and_reject_stale_context() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let key = root()?;
+    initialize(&mut db, &key, 1)?;
+    let id = random()?;
+    let value = marker()?;
+    write(&mut db, &key, 1, id, 0, &value)?;
+    let old: Vec<u8> = db.query_row("SELECT data FROM records", [], |r| r.get(0))?;
+    let before = Index::load(&db, &key)?;
+    let head = manifest(&db)?;
+    assert!(initialize(&mut db, &key, 1).is_err());
+    assert!(verify(&db, &root()?).is_err());
+    assert!(write(&mut db, &key, 1, id, 1, &value).is_err());
+    assert!(write(&mut db, &key, 2, id, 0, &value).is_err());
+    assert!(write(&mut db, &key, 2, id, 1, &[0; 4097]).is_err());
+    assert!(write(&mut db, &key, 2, id, 1, b"").is_err());
+    assert!(advance(u64::MAX).is_err());
+    assert!(manifest(&db)? == head);
+    write(&mut db, &key, 2, id, 1, &value)?;
+    let after = Index::load(&db, &key)?;
+    let new: Vec<u8> = db.query_row("SELECT data FROM records", [], |r| r.get(0))?;
+    assert!(before.records[&id].key != after.records[&id].key);
+    assert!(old[19..35] != new[19..35] && old[43..55] != new[43..55]);
+    assert!(manifest(&db)?[..32] != head[..32]);
+    assert_eq!(after.records[&id].generation, 2);
+    db.execute("UPDATE records SET data=?1", [old])?;
+    assert!(verify(&db, &key).is_err());
+    Ok(())
+}
+
+struct Files(PathBuf);
+
+impl Files {
+    fn new() -> Result<Self> {
+        let dir = std::env::temp_dir().join(format!(
+            "apb-synthetic-{:032x}",
+            u128::from_be_bytes(random()?)
+        ));
+        fs::create_dir(&dir).map_err(|_| Denied)?;
+        Ok(Self(dir))
+    }
+
+    fn open(&self, name: &str, create: bool) -> Result<Connection> {
+        let mut flags = OpenFlags::SQLITE_OPEN_READ_WRITE;
+        if create {
+            flags |= OpenFlags::SQLITE_OPEN_CREATE;
+        }
+        let db = Connection::open_with_flags(self.0.join(name), flags)?;
+        configure(&db)?;
+        Ok(db)
+    }
+
+    fn scan(&self, values: &[&[u8]]) -> Result<()> {
+        for file in fs::read_dir(&self.0).map_err(|_| Denied)? {
+            let path = file.map_err(|_| Denied)?.path();
+            let bytes =
+                if cfg!(windows) && (path.ends_with("vault-shm") || path.ends_with("copy-shm")) {
+                    use std::io::{Read, Seek, SeekFrom};
+                    let mut input = fs::File::open(path).map_err(|_| Denied)?;
+                    let mut data = vec![0; 128];
+                    input.read_exact(&mut data[..120]).map_err(|_| Denied)?;
+                    input.seek(SeekFrom::Start(128)).map_err(|_| Denied)?;
+                    input.read_to_end(&mut data).map_err(|_| Denied)?;
+                    data
+                } else {
+                    fs::read(path).map_err(|_| Denied)?
+                };
+            for value in values {
+                assert!(!contains(&bytes, value));
+            }
+        }
+        Ok(())
+    }
+}
+
+impl Drop for Files {
+    fn drop(&mut self) {
+        for name in [
+            "vault",
+            "vault-wal",
+            "vault-shm",
+            "vault-journal",
+            "copy",
+            "copy-journal",
+            "copy-wal",
+            "copy-shm",
+        ] {
+            let _ = fs::remove_file(self.0.join(name));
+        }
+        let _ = fs::remove_dir(&self.0);
+    }
+}
+
+fn contains(bytes: &[u8], value: &[u8]) -> bool {
+    bytes.windows(value.len()).any(|w| w == value)
+}
+
+#[test]
+fn journal_wal_recovery_and_leakage() -> Result<()> {
+    for mode in ["DELETE", "WAL"] {
+        let files = Files::new()?;
+        let mut db = files.open("vault", true)?;
+        let selected: String =
+            db.pragma_update_and_check(None, "journal_mode", mode, |r| r.get(0))?;
+        assert!(selected.eq_ignore_ascii_case(mode));
+        let binding = random()?;
+        let password = marker()?;
+        let item = Envelope::create(binding, &password)?;
+        let key = item.unlock(binding, &password)?;
+        let id = random()?;
+        let first = marker()?;
+        let last = marker()?;
+        let values = [password.as_slice(), &first, &last, &key.key[..]];
+        assert!(contains(&first, &first));
+        initialize(&mut db, &key, 1)?;
+        write(&mut db, &key, 1, id, 0, &first)?;
+        write(&mut db, &key, 2, id, 1, &last)?;
+        files.scan(&values)?;
+        let original = manifest(&db)?;
+        {
+            let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+            stage_migration(&tx, &key)?;
+            assert_eq!(Index::load(&tx, &key)?.schema, 2);
+            let side = if mode == "WAL" {
+                "vault-wal"
+            } else {
+                "vault-journal"
+            };
+            assert!(files.0.join(side).metadata().map_err(|_| Denied)?.len() > 0);
+            files.scan(&values)?;
+        }
+        assert!(manifest(&db)? == original);
+        files.scan(&values)?;
+        drop(db);
+        let mut db = files.open("vault", false)?;
+        let reopened = item.unlock(binding, &password)?;
+        verify(&db, &reopened)?;
+        assert!(manifest(&db)? == original);
+        let mut copy = files.open("copy", true)?;
+        migrate(&mut db, &reopened, &mut copy)?;
+        assert!(manifest(&copy)? == original);
+        assert!(migrate(&mut db, &reopened, &mut copy).is_err());
+        drop((db, copy));
+        for (name, schema) in [("vault", 2), ("copy", 1)] {
+            let db = files.open(name, false)?;
+            verify(&db, &reopened)?;
+            let index = Index::load(&db, &reopened)?;
+            assert_eq!(index.schema, schema);
+            assert!(*index.records[&id].read(&db, &reopened, &id, schema)? == last);
+            files.scan(&values)?;
+        }
+    }
+    Ok(())
+}
+
+#[test]
+fn bundled_engine_and_untrusted_schema() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let key = root()?;
+    initialize(&mut db, &key, 1)?;
+    assert!(db.prepare("SELECT load_extension('synthetic')").is_err());
+    db.execute_batch("CREATE TABLE unexpected (value BLOB)")?;
+    assert!(verify(&db, &key).is_err());
+    Ok(())
+}

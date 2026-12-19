@@ -1,0 +1,356 @@
+use crate::crypto::{fresh_key, random, Header, Id, Key, Root, HEADER};
+use crate::{Denied, Result};
+use rusqlite::{
+    backup::{Backup, StepResult},
+    config::DbConfig,
+    params, Connection, TransactionBehavior,
+};
+use std::collections::{BTreeMap, BTreeSet};
+use zeroize::Zeroizing;
+
+const MAX_ROWS: usize = 1024;
+const ENTRY: usize = 73;
+const MAX_TEXT: usize = 4096;
+const CREATE: &str =
+    "CREATE TABLE head (slot INTEGER PRIMARY KEY CHECK(slot=1), data BLOB NOT NULL) STRICT;
+    CREATE TABLE records (id BLOB PRIMARY KEY, data BLOB NOT NULL) STRICT, WITHOUT ROWID;";
+
+pub fn configure(db: &Connection) -> Result<()> {
+    if rusqlite::version() != "3.55.0"
+        || !db.query_row(
+            "SELECT sqlite_compileoption_used('OMIT_LOAD_EXTENSION')
+            AND sqlite_compileoption_used('MAX_LENGTH=1048576')
+            AND sqlite_compileoption_used('MAX_SQL_LENGTH=1048576')",
+            [],
+            |row| row.get::<_, bool>(0),
+        )?
+    {
+        return Err(Denied);
+    }
+    for (option, value) in [
+        (DbConfig::SQLITE_DBCONFIG_DEFENSIVE, true),
+        (DbConfig::SQLITE_DBCONFIG_TRUSTED_SCHEMA, false),
+        (DbConfig::SQLITE_DBCONFIG_ENABLE_TRIGGER, false),
+        (DbConfig::SQLITE_DBCONFIG_ENABLE_VIEW, false),
+    ] {
+        if db.set_db_config(option, value)? != value {
+            return Err(Denied);
+        }
+    }
+    db.execute_batch("PRAGMA synchronous=FULL; PRAGMA temp_store=MEMORY;")?;
+    Ok(())
+}
+
+struct Record {
+    key_id: Id,
+    generation: u64,
+    key: Key,
+}
+
+struct Index {
+    schema: u8,
+    generation: u64,
+    records: BTreeMap<Id, Record>,
+}
+
+fn advance(n: u64) -> Result<u64> {
+    n.checked_add(1).ok_or(Denied)
+}
+
+fn array<const N: usize>(s: &[u8]) -> Result<[u8; N]> {
+    s.try_into().map_err(|_| Denied)
+}
+
+fn text(value: &[u8]) -> Result<()> {
+    if !value.starts_with(b"SYNTHETIC-") || value.len() > MAX_TEXT || !value.is_ascii() {
+        return Err(Denied);
+    }
+    Ok(())
+}
+
+impl Record {
+    fn header(&self, root: &Root) -> Header {
+        Header {
+            purpose: 3,
+            vault: root.vault,
+            key: self.key_id,
+            generation: self.generation,
+        }
+    }
+
+    fn read(
+        &self,
+        db: &Connection,
+        root: &Root,
+        id: &Id,
+        schema: u8,
+    ) -> Result<Zeroizing<Vec<u8>>> {
+        let blob: Vec<u8> = db.query_row(
+            "SELECT data FROM records WHERE id=?1 AND length(data)<=?2",
+            params![id, (HEADER + 16 + 4 + MAX_TEXT) as i64],
+            |row| row.get(0),
+        )?;
+        let mut plain =
+            self.header(root)
+                .open(&self.key, &[id.as_slice(), &[schema, 1]].concat(), &blob)?;
+        if schema == 2 {
+            if plain.len() < 4
+                || u32::from_be_bytes(array(&plain[..4])?) as usize != plain.len() - 4
+            {
+                return Err(Denied);
+            }
+            plain.drain(..4);
+        }
+        text(&plain)?;
+        Ok(plain)
+    }
+}
+
+impl Index {
+    fn persist(&self, db: &Connection, root: &Root) -> Result<()> {
+        if self.records.len() > MAX_ROWS || !matches!(self.schema, 1 | 2) {
+            return Err(Denied);
+        }
+        let mut data = Zeroizing::new(Vec::with_capacity(4 + ENTRY * self.records.len()));
+        data.extend((self.records.len() as u32).to_be_bytes());
+        for (id, record) in &self.records {
+            data.extend(id);
+            data.extend(record.key_id);
+            data.extend(record.generation.to_be_bytes());
+            data.push(1);
+            data.extend_from_slice(&record.key[..]);
+        }
+        let header = Header {
+            purpose: 2,
+            vault: root.vault,
+            key: random()?,
+            generation: self.generation,
+        };
+        let mut prefix = random::<32>()?.to_vec();
+        let key = header.index_key(root, &prefix)?;
+        prefix.push(self.schema);
+        let context = [root.id.as_slice(), &prefix].concat();
+        prefix.extend(header.seal(&key, &context, &data)?);
+        db.execute("INSERT OR REPLACE INTO head VALUES(1,?1)", [prefix])?;
+        Ok(())
+    }
+
+    fn load(db: &Connection, root: &Root) -> Result<Self> {
+        let mut stmt = db.prepare("SELECT sql FROM sqlite_schema ORDER BY name LIMIT 3")?;
+        let mut rows = stmt.query([])?;
+        for expected in CREATE.split_terminator(';') {
+            if rows.next()?.ok_or(Denied)?.get::<_, String>(0)? != expected.trim() {
+                return Err(Denied);
+            }
+        }
+        if rows.next()?.is_some() {
+            return Err(Denied);
+        }
+        let blob = manifest(db)?;
+        let sealed = blob
+            .get(33..)
+            .filter(|s| s.len() >= HEADER + 16 + 4)
+            .ok_or(Denied)?;
+        let schema = blob[32];
+        let generation = u64::from_be_bytes(array(&sealed[35..43])?);
+        if !matches!(schema, 1 | 2) || generation == 0 {
+            return Err(Denied);
+        }
+        let header = Header {
+            purpose: 2,
+            vault: root.vault,
+            key: array(&sealed[19..35])?,
+            generation,
+        };
+        let key = header.index_key(root, &blob[..32])?;
+        let context = [root.id.as_slice(), &blob[..33]].concat();
+        let data = header.open(&key, &context, sealed)?;
+        let count = u32::from_be_bytes(array(&data[..4])?) as usize;
+        if count > MAX_ROWS
+            || data.len() != 4 + count * ENTRY
+            || db.query_row("SELECT count(*) FROM records", [], |row| {
+                row.get::<_, i64>(0)
+            })? != count as i64
+        {
+            return Err(Denied);
+        }
+        let mut records = BTreeMap::new();
+        let mut ids = BTreeSet::from([root.id, header.key]);
+        for item in data[4..].as_chunks::<ENTRY>().0 {
+            let id: Id = array(&item[..16])?;
+            let key_id = array(&item[16..32])?;
+            let version = u64::from_be_bytes(array(&item[32..40])?);
+            if records
+                .last_key_value()
+                .is_some_and(|(prev, _)| *prev >= id)
+                || !ids.insert(key_id)
+                || version == 0
+                || version > generation
+                || item[40] != 1
+            {
+                return Err(Denied);
+            }
+            let mut key = Key::default();
+            key.copy_from_slice(&item[41..]);
+            let record = Record {
+                key_id,
+                generation: version,
+                key,
+            };
+            record.read(db, root, &id, schema)?;
+            records.insert(id, record);
+        }
+        Ok(Self {
+            schema,
+            generation,
+            records,
+        })
+    }
+
+    fn replace(
+        &mut self,
+        db: &Connection,
+        root: &Root,
+        id: Id,
+        expected: u64,
+        value: &[u8],
+    ) -> Result<()> {
+        text(value)?;
+        let old = self.records.get(&id);
+        if old.map_or(0, |r| r.generation) != expected
+            || (old.is_none() && self.records.len() >= MAX_ROWS)
+        {
+            return Err(Denied);
+        }
+        let entry = Record {
+            key_id: random()?,
+            generation: advance(expected)?,
+            key: fresh_key()?,
+        };
+        if self
+            .records
+            .values()
+            .any(|r| r.key_id == entry.key_id || r.key == entry.key)
+        {
+            return Err(Denied);
+        }
+        let mut data = Zeroizing::new(Vec::with_capacity(value.len() + 4));
+        if self.schema == 2 {
+            data.extend((value.len() as u32).to_be_bytes());
+        }
+        data.extend_from_slice(value);
+        let blob = entry.header(root).seal(
+            &entry.key,
+            &[id.as_slice(), &[self.schema, 1]].concat(),
+            &data,
+        )?;
+        db.execute(
+            "INSERT OR REPLACE INTO records VALUES(?1,?2)",
+            params![id, blob],
+        )?;
+        self.records.insert(id, entry);
+        Ok(())
+    }
+}
+
+fn manifest(db: &Connection) -> Result<Vec<u8>> {
+    if db.query_row("SELECT count(*) FROM head", [], |r| r.get::<_, i64>(0))? != 1 {
+        return Err(Denied);
+    }
+    Ok(db.query_row(
+        "SELECT data FROM head WHERE slot=1 AND length(data)<=?1",
+        [(33 + HEADER + 16 + 4 + MAX_ROWS * ENTRY) as i64],
+        |r| r.get(0),
+    )?)
+}
+
+pub fn verify(db: &Connection, root: &Root) -> Result<()> {
+    let tx = db.unchecked_transaction()?;
+    Index::load(&tx, root)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn initialize(db: &mut Connection, root: &Root, schema: u8) -> Result<()> {
+    configure(db)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if tx.query_row("SELECT count(*) FROM sqlite_schema", [], |r| {
+        r.get::<_, i64>(0)
+    })? != 0
+    {
+        return Err(Denied);
+    }
+    tx.execute_batch(CREATE)?;
+    Index {
+        schema,
+        generation: 1,
+        records: BTreeMap::new(),
+    }
+    .persist(&tx, root)?;
+    Index::load(&tx, root)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn write(
+    db: &mut Connection,
+    root: &Root,
+    snapshot: u64,
+    id: Id,
+    expected: u64,
+    value: &[u8],
+) -> Result<()> {
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    let mut index = Index::load(&tx, root)?;
+    if snapshot != index.generation {
+        return Err(Denied);
+    }
+    index.replace(&tx, root, id, expected, value)?;
+    index.generation = advance(snapshot)?;
+    index.persist(&tx, root)?;
+    Index::load(&tx, root)?;
+    tx.commit()?;
+    Ok(())
+}
+
+pub fn migrate(db: &mut Connection, root: &Root, backup: &mut Connection) -> Result<()> {
+    configure(backup)?;
+    if backup.query_row("SELECT count(*) FROM sqlite_schema", [], |r| {
+        r.get::<_, i64>(0)
+    })? != 0
+        || Index::load(db, root)?.schema != 1
+    {
+        return Err(Denied);
+    }
+    if !matches!(Backup::new(db, backup)?.step(-1)?, StepResult::Done) {
+        return Err(Denied);
+    }
+    verify(backup, root)?;
+    let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+    if manifest(&tx)? != manifest(backup)? {
+        return Err(Denied);
+    }
+    stage_migration(&tx, root)?;
+    tx.commit()?;
+    verify(db, root)
+}
+
+fn stage_migration(tx: &rusqlite::Transaction<'_>, root: &Root) -> Result<()> {
+    let mut index = Index::load(tx, root)?;
+    if index.schema != 1 {
+        return Err(Denied);
+    }
+    index.schema = 2;
+    index.generation = advance(index.generation)?;
+    for id in index.records.keys().copied().collect::<Vec<_>>() {
+        let record = &index.records[&id];
+        let value = record.read(tx, root, &id, 1)?;
+        index.replace(tx, root, id, record.generation, &value)?;
+    }
+    index.persist(tx, root)?;
+    Index::load(tx, root).map(drop)
+}
+
+#[cfg(test)]
+#[path = "tests.rs"]
+mod tests;

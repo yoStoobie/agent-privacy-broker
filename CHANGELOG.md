@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-9](changes/APB-9.md) · Added synthetic checks for authenticated SQLite records, migration recovery, leakage and native provider timing. The desktop still accepts no owner data.
+
 - [APB-52](changes/APB-52.md) · Added accessibility checks for the native preview, strengthened contrast and expanded synthetic fixture checks.
 
 - [APB-51](changes/APB-51.md) · Overview now shows synthetic vault status, connected clients, pending approvals and filterable activity. Removed the desktop approval queue.
