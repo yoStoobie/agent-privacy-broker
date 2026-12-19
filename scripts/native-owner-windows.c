@@ -188,6 +188,75 @@ int apb_signal(void) {
                                SMTO_ABORTIFHUNG, 5000, &result) != 0;
 }
 
+static LRESULT CALLBACK form_event(HWND hwnd, UINT msg, WPARAM code, LPARAM source) {
+    if (msg == WM_COMMAND && HIWORD(code) == BN_CLICKED && source &&
+        (HWND)source == GetDlgItem(hwnd, LOWORD(code)) && GetFocus() == (HWND)source) {
+        SetWindowLongPtrW(hwnd, GWLP_USERDATA, LOWORD(code));
+        return 0;
+    }
+    return DefWindowProcW(hwnd, msg, code, source);
+}
+
+int apb_form(int page, int action) {
+    static const struct { LPCWSTR status, primary, secondary; } pages[] = {
+        {L"Vault locked. Use fictional records only.", L"Set up test vault", NULL},
+        {L"Vault locked. Unsaved changes cleared.", L"Unlock test vault", NULL},
+        {L"Vault empty. No records.", L"Add record", L"Lock vault"},
+        {L"New record. Generate a fictional value.", L"Save new record", L"Cancel"},
+        {L"One fictional record. Value hidden.", L"Edit record", L"Delete record"},
+        {L"Replace with a new fictional value.", L"Save changes", L"Cancel"},
+        {L"Remove this fictional record?", L"Confirm deletion", L"Cancel"}
+    };
+    if (!active() || page < 0 || (size_t)page >= ARRAYSIZE(pages) ||
+        action < 1 || action > 3 || (action == 3 && page != 5)) return 0;
+    WNDCLASSW type = {0};
+    type.hInstance = GetModuleHandleW(NULL);
+    type.lpszClassName = L"ApbHostedOwner";
+    type.lpfnWndProc = form_event;
+    type.hbrBackground = GetSysColorBrush(COLOR_WINDOW);
+    type.hCursor = LoadCursorW(NULL, IDC_ARROW);
+    if (!RegisterClassW(&type) && GetLastError() != ERROR_CLASS_ALREADY_EXISTS) return 0;
+    HWND form = CreateWindowW(type.lpszClassName, L"Synthetic vault verification",
+        WS_CAPTION | WS_POPUP, 60, 60, 480, 190, NULL, NULL, type.hInstance, NULL);
+    if (!form) return 0;
+    int result = 0;
+    DWORD pid = 0;
+    HWND status = CreateWindowW(L"STATIC", pages[page].status, WS_CHILD | WS_VISIBLE,
+        20, 18, 430, 52, form, NULL, type.hInstance, NULL);
+    HWND first = CreateWindowW(L"BUTTON", pages[page].primary, WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+        20, 84, 202, 42, form, (HMENU)(INT_PTR)1, type.hInstance, NULL);
+    HWND second = NULL;
+    if (pages[page].secondary)
+        second = CreateWindowW(L"BUTTON", pages[page].secondary, WS_CHILD | WS_VISIBLE | WS_TABSTOP,
+            232, 84, 202, 42, form, (HMENU)(INT_PTR)2, type.hInstance, NULL);
+    if (!status || !first || (pages[page].secondary && !second) ||
+        GetWindowThreadProcessId(form, &pid) != GetCurrentThreadId() || pid != GetCurrentProcessId())
+        goto done;
+    ShowWindow(form, SW_SHOW);
+    SetFocus(first);
+    UpdateWindow(form);
+    if (GetFocus() != first) goto done;
+    if (action == 3) {
+        if (apb_signal()) result = 3;
+        goto done;
+    }
+    HWND selected = first;
+    if (action == 2) {
+        if (!second || GetNextDlgTabItem(form, first, FALSE) != second ||
+            GetNextDlgTabItem(form, second, TRUE) != first) goto done;
+        SetFocus(second);
+        selected = second;
+    }
+    if (GetFocus() != selected || !IsWindowVisible(selected) || !GetWindowTextLengthW(selected))
+        goto done;
+    SendMessageW(selected, WM_KEYDOWN, VK_SPACE, 1);
+    SendMessageW(selected, WM_KEYUP, VK_SPACE, 0);
+    if (active() && GetWindowLongPtrW(form, GWLP_USERDATA) == action) result = action;
+done:
+    DestroyWindow(form);
+    return result;
+}
+
 int apb_remove(void) {
     if (file == INVALID_HANDLE_VALUE || !CloseHandle(file)) return 0;
     file = INVALID_HANDLE_VALUE;

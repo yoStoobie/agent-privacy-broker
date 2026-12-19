@@ -17,14 +17,14 @@ export const views: View[] = [
   {
     id: 'setup',
     label: 'Setup',
-    summary: 'Planned first-run steps for the owner.',
-    planned: ['Choose a local key store', 'Review isolation checks'],
+    summary: 'Setup stays off until this device can protect your vault and detect a locked session.',
+    planned: [],
   },
   {
     id: 'vault',
     label: 'Vault',
-    summary: 'Planned metadata-only list of protected records. Values are never shown to agents.',
-    planned: ['List record names', 'Lock and unlock'],
+    summary: 'This preview cannot unlock the vault. Record details and editing stay hidden.',
+    planned: [],
   },
   {
     id: 'clients',

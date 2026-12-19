@@ -14,9 +14,9 @@ static EVENTS: OnceLock<Arc<Mutex<Session>>> = OnceLock::new();
 
 extern "C" {
     fn apb_start(lock: extern "C" fn()) -> i32;
+    fn apb_form(page: i32, action: i32) -> i32;
     fn apb_put(data: *const u8, len: usize) -> i32;
     fn apb_get(data: *mut u8, len: usize) -> i32;
-    fn apb_signal() -> i32;
     fn apb_remove() -> i32;
     fn apb_stop();
 }
@@ -40,6 +40,32 @@ impl Drop for Guard {
     fn drop(&mut self) {
         unsafe { apb_stop() };
     }
+}
+
+#[repr(i32)]
+enum Page {
+    Setup,
+    Locked,
+    Empty,
+    Add,
+    Record,
+    Edit,
+    Delete,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+#[repr(i32)]
+enum Action {
+    Primary = 1,
+    Secondary,
+    SessionLock,
+}
+
+fn select(page: Page, action: Action) -> Result<()> {
+    if unsafe { apb_form(page as i32, action as i32) } != action as i32 {
+        return Err(Denied);
+    }
+    Ok(())
 }
 
 fn field(value: &[u8]) -> Field<'_> {
@@ -78,6 +104,8 @@ pub fn probe() -> Result<()> {
     if status != 1 || read().is_ok() {
         return Err(Denied);
     }
+    use Action::{Primary, Secondary, SessionLock};
+    select(Page::Setup, Primary)?;
     let bytes = item.encode();
     if unsafe { apb_put(bytes.as_ptr(), bytes.len()) } != 1 || read()? != bytes {
         return Err(Denied);
@@ -91,26 +119,80 @@ pub fn probe() -> Result<()> {
     if owner.unlock(&db, &random::<32>()?).is_ok() {
         return Err(Denied);
     }
+    select(Page::Locked, Primary)?;
+    let initial = owner.unlock(&db, &password[..])?;
+    if !owner.list(&db, &initial)?.records.is_empty() {
+        return Err(Denied);
+    }
+    select(Page::Empty, Secondary)?;
+    owner.lock();
+    if owner.list(&db, &initial).is_ok() {
+        return Err(Denied);
+    }
+    select(Page::Locked, Primary)?;
+    let idle = owner.unlock(&db, &password[..])?;
+    select(Page::Empty, Primary)?;
+    owner
+        .events()
+        .lock()
+        .map_err(|_| Denied)?
+        .expire(std::time::Instant::now() + std::time::Duration::from_secs(300));
+    if owner.list(&db, &idle).is_ok() {
+        return Err(Denied);
+    }
+    select(Page::Locked, Primary)?;
     let epoch = owner.unlock(&db, &password[..])?;
-    let first = owner.change(&mut db, &epoch, 1, Change::Add(field(b"SYNTHETIC-FIRST")))?;
+    let empty = owner.list(&db, &epoch)?;
+    if !empty.records.is_empty() || empty.generation != 1 {
+        return Err(Denied);
+    }
+    select(Page::Empty, Primary)?;
+    select(Page::Add, Secondary)?;
+    if owner.list(&db, &epoch)?.generation != empty.generation {
+        return Err(Denied);
+    }
+    select(Page::Empty, Primary)?;
+    select(Page::Add, Primary)?;
+    let first = owner.change(
+        &mut db,
+        &epoch,
+        empty.generation,
+        Change::Add(field(b"SYNTHETIC-FIRST")),
+    )?;
     let reference = *first.records.first().ok_or(Denied)?;
+    select(Page::Record, Primary)?;
+    select(Page::Edit, Secondary)?;
+    if owner.list(&db, &epoch)?.generation != first.generation {
+        return Err(Denied);
+    }
+    select(Page::Record, Primary)?;
+    select(Page::Edit, Primary)?;
     let edited = owner.change(
         &mut db,
         &epoch,
         first.generation,
         Change::Edit(reference, field(b"SYNTHETIC-SECOND")),
     )?;
+    select(Page::Record, Primary)?;
+    select(Page::Edit, SessionLock)?;
     if edited.records.len() != 1
         || edited.records[0].version != 2
-        || unsafe { apb_signal() } != 1
         || owner.list(&db, &epoch).is_ok()
     {
         return Err(Denied);
     }
+    select(Page::Locked, Primary)?;
     let fresh = owner.unlock(&db, &password[..])?;
-    if owner.list(&db, &fresh)?.records != edited.records {
+    if owner.list(&db, &fresh)?.records != edited.records || owner.list(&db, &epoch).is_ok() {
         return Err(Denied);
     }
+    select(Page::Record, Secondary)?;
+    select(Page::Delete, Secondary)?;
+    if owner.list(&db, &fresh)?.generation != edited.generation {
+        return Err(Denied);
+    }
+    select(Page::Record, Secondary)?;
+    select(Page::Delete, Primary)?;
     let result = owner.change(
         &mut db,
         &fresh,
@@ -126,5 +208,6 @@ pub fn probe() -> Result<()> {
         return Err(Denied);
     }
     println!("native synthetic store readback, CRUD, injected lock, password and missing-item denial passed");
+    println!("native form focus, Space, cancel, explicit lock, controlled expiry and interrupted edit passed");
     Ok(())
 }

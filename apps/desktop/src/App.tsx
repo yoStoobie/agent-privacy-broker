@@ -31,7 +31,7 @@ function Dashboard() {
         <section className="vault" aria-labelledby="vault-title">
           <h2 id="vault-title">Vault status</h2>
           <strong>Locked</strong>
-          <p>12 records</p>
+          <p>Setup required</p>
           <VaultArt />
         </section>
         <section aria-labelledby="clients-title">
@@ -44,7 +44,7 @@ function Dashboard() {
         <section className="pending" aria-labelledby="pending-title">
           <h2 id="pending-title">Pending approvals</h2>
           <strong>{pendingCount}</strong>
-          <p><Icon name="chat" />Handled in chat</p>
+          <p><Icon name="chat" />{pendingCount ? 'Handled in chat' : 'Nothing waiting in chat'}</p>
         </section>
       </div>
       <Activity />
@@ -84,16 +84,38 @@ export function App() {
             </li>
           ))}
         </ul>
-        <div className="milestone">M0 <span>Design preview</span></div>
+        <div className="milestone">M1 <span>Design preview</span></div>
       </nav>
       <main aria-labelledby="view-title">
         <header>
-          <h1 id="view-title" ref={heading} tabIndex={-1}>
+          <h1 id="view-title" ref={heading} tabIndex={-1}
+            aria-describedby={current === 'setup' || current === 'vault' ? 'lock-state' : undefined}>
             {view.label}
           </h1>
           <p role="status"><Icon name="preview" />{PREVIEW_STATUS}</p>
         </header>
-        {current === 'overview' ? <Dashboard /> : (
+        {current === 'overview' ? <Dashboard /> : current === 'setup' || current === 'vault' ? (
+          <section className="owner" aria-labelledby="lock-state">
+            <div className="vault">
+              <h2 id="lock-state">Vault locked</h2>
+              <p>{view.summary}</p>
+              <VaultArt />
+            </div>
+            {current === 'setup' ? (
+              <ol>
+                <li><strong>Verify device protection</strong>Check the local key store and screen lock before setup.</li>
+                <li><strong>Set a vault password</strong>Use only the trusted native window. Never enter a password in chat.</li>
+                <li><strong>Add a fictional record</strong>Use synthetic data only. You can cancel an edit without saving.</li>
+              </ol>
+            ) : (
+              <div className="lock-help">
+                <h2>How locking works</h2>
+                <p>Locking the device or leaving the vault idle for five minutes ends the session and clears unsaved edits.</p>
+                <p>Returning to the app requires a fresh unlock. Approval decisions stay in chat.</p>
+              </div>
+            )}
+          </section>
+        ) : (
           <section className="preview">
             <p>{view.summary}</p>
             <ul aria-label="Planned operations">

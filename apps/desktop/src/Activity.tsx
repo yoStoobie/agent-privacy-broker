@@ -8,8 +8,8 @@ const ICONS = {
 }
 
 const EVENTS = [
-  { icon: 'request', label: 'Access request', client: 'Atlas', done: false, time: '09:42' },
-  { icon: 'request', label: 'Access request', client: 'Orbit', done: false, time: '09:38' },
+  { icon: 'request', label: 'Access request', client: 'Atlas', done: true, time: '09:42' },
+  { icon: 'request', label: 'Access request', client: 'Orbit', done: true, time: '09:38' },
   { icon: 'connect', label: 'Client connected', client: 'Relay', done: true, time: '09:15' },
   { icon: 'policy', label: 'Policy checked', client: 'Atlas', done: true, time: '08:57' },
   { icon: 'vault', label: 'Vault locked', client: 'Orbit', done: true, time: '08:30' },

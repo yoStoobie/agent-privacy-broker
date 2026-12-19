@@ -65,9 +65,10 @@ describe('desktop preview', () => {
     const region = (name: string) => within(screen.getByRole('region', { name }))
     expect(region('Vault status').getByText('Locked')).toBeTruthy()
     expect(region('Connected clients').getByText('3')).toBeTruthy()
-    expect(region('Pending approvals').getByText('2')).toBeTruthy()
-    expect(region('Pending approvals').getByText('Handled in chat')).toBeTruthy()
-    expect(region('Recent activity').getAllByText('In chat')).toHaveLength(2)
+    expect(region('Vault status').getByText('Setup required')).toBeTruthy()
+    expect(region('Pending approvals').getByText('0')).toBeTruthy()
+    expect(region('Pending approvals').getByText('Nothing waiting in chat')).toBeTruthy()
+    expect(region('Recent activity').queryByText('In chat')).toBeNull()
     expect(screen.queryByRole('button', { name: /approv|deny|cancel/i })).toBeNull()
     expect(within(screen.getByRole('main')).queryAllByRole('button')).toHaveLength(0)
   })
@@ -80,9 +81,33 @@ describe('desktop preview', () => {
     expect(table.getAllByText('Atlas')).toHaveLength(2)
     expect(table.queryByText('Orbit')).toBeNull()
     expect(table.queryByText('Relay')).toBeNull()
-    expect(screen.getByText('2')).toBeTruthy()
+    expect(within(screen.getByRole('region', { name: 'Pending approvals' })).getByText('0')).toBeTruthy()
     fireEvent.change(filter, { target: { value: '' } })
     expect(table.getAllByRole('row')).toHaveLength(6)
+  })
+
+  it('describes the lock on entry and keeps owner actions unavailable after navigation and reopening', () => {
+    for (const name of ['Setup', 'Vault', 'Setup']) {
+      render(<App />)
+      for (const destination of [name, 'Clients', name]) {
+        fireEvent.click(screen.getByRole('button', { name: destination }))
+        const heading = screen.getByRole('heading', { level: 1, name: destination })
+        expect(document.activeElement).toBe(heading)
+        if (destination === 'Clients') {
+          expect(heading.hasAttribute('aria-describedby')).toBe(false)
+          continue
+        }
+        const state = screen.getByRole('heading', { name: 'Vault locked' })
+        expect(heading.getAttribute('aria-describedby')).toBe(state.id)
+        expect(within(screen.getByRole('main')).queryByRole('button')).toBeNull()
+        if (name === 'Setup') {
+          expect(within(screen.getByRole('main')).getAllByRole('listitem')).toHaveLength(3)
+        } else {
+          expect(screen.getByText(/five minutes/)).toBeTruthy()
+        }
+      }
+      cleanup()
+    }
   })
 
   it('allows only the local filter and has no free text or external references', () => {
