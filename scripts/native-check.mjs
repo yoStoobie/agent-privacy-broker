@@ -16,6 +16,11 @@ const steps = [
   'node scripts/advisories.mjs',
   pnpm + ' install --frozen-lockfile --ignore-scripts',
   'cargo fmt --all --check',
+  'cargo test --locked --release -p apb-vault -- --test-threads=1',
+  'cargo build --locked --release -p apb-vault',
+  process.platform === 'win32'
+    ? 'powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/native-vault.ps1'
+    : 'pwsh -NoProfile -File scripts/native-vault.ps1',
   pnpm + ' --filter @apb/desktop typecheck',
   pnpm + ' --filter @apb/desktop lint',
   pnpm + ' --filter @apb/desktop test',

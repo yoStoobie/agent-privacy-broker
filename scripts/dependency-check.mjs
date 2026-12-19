@@ -5,11 +5,11 @@ import { pathToFileURL } from 'node:url'
 
 const requiredFiles = [
   'Cargo.toml', 'Cargo.lock', 'package.json', 'pnpm-workspace.yaml', 'pnpm-lock.yaml',
-  'apps/desktop/package.json', 'apps/desktop/src-tauri/Cargo.toml'
+  'apps/desktop/package.json', 'apps/desktop/src-tauri/Cargo.toml', 'crates/vault/Cargo.toml', '.cargo/config.toml'
 ]
 const manifestPath = 'scripts/dependency-review.json'
 const crateRegistry = 'registry+https://github.com/rust-lang/crates.io-index'
-const localCrate = 'apb-desktop'
+const localCrates = new Set(['apb-desktop', 'apb-vault'])
 const exactVersion = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$/
 const corepackPin = /^pnpm@\d+\.\d+\.\d+\+sha512\.[0-9a-f]{128}$/
 
@@ -64,7 +64,7 @@ function cratePins(root) {
     const version = field('version')
     const source = field('source')
     requireCheck(name && version, 'Invalid Cargo.lock package')
-    if (source === undefined && name === localCrate) continue
+    if (source === undefined && localCrates.has(name) && version === '0.0.0') continue
     requireCheck(source === crateRegistry, 'Unreviewed crate source: ' + name)
     requireCheck(/^[0-9a-f]{64}$/.test(field('checksum') ?? ''), 'Missing crate checksum: ' + name)
     pins.push({ ecosystem: 'crates.io', name, version })
@@ -135,8 +135,8 @@ function verifyNpmDirect(root, pins) {
   }
 }
 
-function verifyCrateDirect(root, pins) {
-  const text = read(root, 'apps/desktop/src-tauri/Cargo.toml')
+function verifyCrateDirect(root, pins, file) {
+  const text = read(root, file)
   const known = new Set(pins.map(pinId))
   let table = ''
   let count = 0
@@ -162,7 +162,8 @@ export function check(root = '.') {
   const pins = publicPins(root)
   verifyLicenses(manifest, pins)
   verifyNpmDirect(root, pins)
-  verifyCrateDirect(root, pins)
+  verifyCrateDirect(root, pins, 'apps/desktop/src-tauri/Cargo.toml')
+  verifyCrateDirect(root, pins, 'crates/vault/Cargo.toml')
   return pins.length
 }
 
