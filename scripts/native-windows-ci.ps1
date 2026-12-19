@@ -28,7 +28,15 @@ function Get-BlockedTraffic($program, $role) {
   try {
     $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
     if ($LASTEXITCODE -ne 0) {
-      $stage = "query exit $LASTEXITCODE"
+      $reason = switch -Regex ($raw -join ' ') {
+        'denied|elevation' { 'access'; break }
+        'invalid|incorrect|parameter|syntax' { 'arguments'; break }
+        'disabled|not enabled' { 'disabled'; break }
+        'not found|cannot find|does not exist' { 'missing'; break }
+        'no .*events' { 'empty'; break }
+        default { 'unknown' }
+      }
+      $stage = "query exit $LASTEXITCODE $reason"
       throw 'Query failed'
     }
     $text = ($raw -join "`n").Replace([string][char]0, '').Trim().TrimStart([char]0xfeff)
