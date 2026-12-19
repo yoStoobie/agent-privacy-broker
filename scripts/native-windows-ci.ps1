@@ -27,7 +27,10 @@ function Get-BlockedTraffic($program, $role) {
   $stage = 'query'
   try {
     $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
-    if ($LASTEXITCODE -ne 0) { throw 'Query failed' }
+    if ($LASTEXITCODE -ne 0) {
+      $stage = "query exit $LASTEXITCODE"
+      throw 'Query failed'
+    }
     $text = ($raw -join "`n").Replace([string][char]0, '').Trim().TrimStart([char]0xfeff)
     $stage = 'no event document'
     $first = $text.IndexOf('<')
@@ -122,18 +125,15 @@ function Read-ConnectionAudit($program, $role, $since) {
   finally { $reader.Dispose() }
   Write-Host "WFP audit $role external=$external"
   foreach ($key in $counts.Keys) { Write-Host "WFP audit $role $key count=$($counts[$key])" }
+  if ($role -eq 'WebView2' -and !$counts.Count) { throw 'No WebView2 audit events' }
   return $external
 }
 
-function Assert-OfflineStartup($status, $since) {
+function Read-StartupResult($status, $since) {
   Start-Sleep -Seconds 2
   $external = Read-ConnectionAudit $preview 'preview' $since
   $external += Read-ConnectionAudit $webview 'WebView2' $since
-  $blocked = Get-BlockedTraffic $preview 'preview'
-  $blocked += Get-BlockedTraffic $webview 'WebView2'
-  if ($status) { throw 'Windows smoke failed' }
-  if ($external) { throw 'Observed external connection activity' }
-  if ($blocked) { throw 'Windows firewall blocked outbound traffic during smoke' }
+  return $status -ne 0 -or $external -gt 0
 }
 
 $rules = @()
@@ -154,18 +154,21 @@ try {
     Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
     $since = [DateTime]::UtcNow.ToString('o')
     node scripts/verify.mjs smoke
-    Assert-OfflineStartup $LASTEXITCODE $since
+    $proxyFailed = Read-StartupResult $LASTEXITCODE $since
 
     if ($env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) { throw 'Unexpected inherited browser overrides' }
     $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-ordinary"
     Write-Output 'Windows ordinary startup under the same outbound blocks without smoke proxy overrides'
     $since = [DateTime]::UtcNow.ToString('o')
     node scripts/native-smoke.mjs --ordinary-startup
-    Assert-OfflineStartup $LASTEXITCODE $since
+    $ordinaryFailed = Read-StartupResult $LASTEXITCODE $since
   } finally {
     Set-ConnectionAudit $prior
     Write-Host 'WFP connection auditing restored'
   }
+  $blocked = Get-BlockedTraffic $preview 'preview'
+  $blocked += Get-BlockedTraffic $webview 'WebView2'
+  if ($proxyFailed -or $ordinaryFailed -or $blocked) { throw 'Windows smoke failed or connection activity observed' }
 } finally {
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
 }
