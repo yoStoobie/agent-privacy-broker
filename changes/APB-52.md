@@ -17,4 +17,12 @@ Generated speech does not demonstrate audio quality. These checks do not cover V
 3. Review the exact full and smoke results, advisory coverage, [threat register](../docs/ARCHITECTURE.md) and unresolved platform limits, including the earlier secondary Windows worker focus failure. The macOS socket sample excludes separate WebKit services. An earlier Windows sample reported one non-loopback peer without enough detail to identify its source. Review this unresolved limitation before acceptance. Temporary outbound restrictions on the CI preview and private WebView2 runtime demonstrate offline operation only. See [Microsoft’s WebView2 privacy notes](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/data-privacy). No production data, release or isolation guarantee is in scope.
 4. Record a human decision on the candidate revision. Automated checks and agent reviews cannot grant sign-off. Keep M0 open if a required check fails. Promotion to main requires separate approval.
 
+## Windows connection investigation
+
+The [first failure](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50407881738/job/155526605800) counted one distinct peer. Its output cannot distinguish an attempted connection from an established one, an inbound connection or a misattributed process. No destination or payload was retained in the report.
+
+Three fresh profiles on win-qa-06 under the original resolver and proxy settings yielded 222 TCP snapshots over three 27-second observations without reproducing the peer. The [hosted Windows comparison](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50421798857/job/155573673368) started the preview with and without the test proxy and resolver settings under identical outbound firewall rules. Both passed keyboard and TCP checks. Neither query returned an outbound drop for the two executable paths.
+
+The [Windows probe](../scripts/native-windows-ci.ps1) reads existing [Windows Filtering Platform events](https://learn.microsoft.com/en-us/windows-server/administration/windows-commands/netsh-wfp) in memory. A reported non-loopback outbound drop or an unreadable query fails the check. The history is bounded and may omit events. These observations do not show that all attempts were logged, identify the original peer, cover OS services or enforce isolation outside CI. Keep FR-016 open.
+
 Roll back the APB-52 changes together if needed. The app requires no migration or installed accessibility service.
