@@ -38,8 +38,8 @@ Use a monorepo, Rust cargo workspace and pnpm for UI. Pin stable toolchains foll
 | M4B encrypted folders / native explorer import | 2–4 weeks | Managed encrypted folders, owner-only native file manager integration |
 | M4C Veil | TBD | Owner-reviewed synthetic context, local display and two offline protocol fixtures |
 | M5 preview distribution | 2 weeks | 3 OS smoke tests, test-only packages, public demo, docs and known limitations |
-| M6 beta hardening | 4–8+ weeks | Backup/recovery, vetted external adapters, isolation validation, signed builds, review |
-| M7 real-data release | TBD | Independent assessment, remediation, incident drills, maintainer sign-off |
+| M6 beta hardening | 4–8+ weeks | Backup/recovery, vetted external adapters, isolation validation, signed builds, CLI qualification and authorized live synthetic evaluations |
+| M7 real-data approval | TBD | Independent assessment of both provider passes and other release evidence, remediation, incident drills and written owner approval |
 
 The earlier 15–23 week preview estimate excludes M4C. Re-estimate after the Veil boundary review. Independent review and signing arrangements may extend beta.
 
@@ -122,6 +122,14 @@ Start after M4B owner acceptance. Reuse M1 vault locking, M1A reviewed primitive
 - Signing/notarization, verified updates, release provenance, security review, red-team test, incident response rehearsal, remediation. Enable real-data mode only after independent review and documented acceptance of residual risks. No automatic compliance claims.
 
 
+### M6 and M7 Veil evidence
+
+Follow the [provider qualification plan](VEIL.md#m6-provider-qualification). Keep live evaluations outside development, CI and ticket verification.
+
+1. After M5 and APB-43, qualify Claude Code (M6.9, APB-64) and Codex CLI (M6.10, APB-65) independently against local mocks.
+2. Require APB-45, the corresponding CLI pass and [separate authorization](VEIL.md#before-any-live-request) before each owner-operated evaluation. Exercise Veil with synthetic data against Anthropic Claude Messages (M6.11, APB-66) and OpenAI Responses (M6.12, APB-67).
+3. Record both redacted results in APB-50. Require independent verification for the release candidate or a documented equivalent, requalification of affected paths and [written owner approval](VEIL.md#m7-real-data-decision) before real-data use.
+
 ### M6 extension — Production crypto and optional native mounted vault
 - Implement FR-038–040: transactional key rewrap/re-encrypt, restore/rotation and rollback tests; hybrid authenticated transport where broker controls both endpoints (remote feature remains disabled until separate review); actual handshake status; policy blocks required hybrid if unsupported; ML-DSA + conventional artifact manifest verification and native code signing.
 - Implement FR-046–048: evaluate WinFsp, macFUSE/FSKit and FUSE3 with signed/legal distribution feasibility; owner-only read-only mount prototype then safe write/rename/lock, native Explorer/Finder/Linux test, cache/thumbnail/index testing, crash-open-handle and disk-full recovery. Consent for runtime dependencies, no silent installs. Explicitly warn unlocked volumes may be read by same-user processes; require verified separate agent identity/sandbox for stronger protection. Disable mount on unverified platforms; continue broker-only mode. Review cryptographic file format and filesystem integration independently.
@@ -142,7 +150,8 @@ Start after M4B owner acceptance. Reuse M1 vault locking, M1A reviewed primitive
 | transport | malformed/oversized MCP messages, status-only schema, no debug stdout, pairing challenge replay | FR-015; NFR-02 |
 | post-quantum | AEAD/KEM/signature vectors, hybrid TLS peer/group verification, downgrade, suite tamper, migration and provider absence | FR-034–041; NFR-13 |
 | folder vault | native picker/context action, hierarchy/Unicode, symlink/junction, disk-full/cancel, plaintext scan, encrypted restore, mount/lock/open handles | FR-042–048; NFR-14 |
-| [Veil](VEIL.md) | Two-turn task, alias isolation, exact preview, protocol replay, bypass denial, display and leakage controls | FR-049–057, NFR-15 (M4C), FR-058 (M6 evaluation) |
+| [Veil fixtures and CLI checks](VEIL.md#m4c-exit-gate) | Two-turn task, alias isolation, exact preview, protocol replay, bypass denial, display and leakage controls. Use local mocks for APB-64 and APB-65. | FR-049–058, NFR-12, NFR-15 |
+| [Owner-operated Veil evaluation](VEIL.md#what-each-live-run-must-demonstrate) | APB-66 and APB-67 each require approved request equality, zero protected marker disclosures, correct two-turn results and genuine provider completion. APB-50 verifies both. | FR-007/008/016, FR-054–058, NFR-01/12/15 |
 | recovery & supply chain | restore/tamper, signed update refusal, migration, dependency audit, SBOM, release verification | FR-017/018/022; NFR-08/09/11 |
 
 Add tests first for trust boundaries, property/fuzz tests for parsers and state machine, fixture-only end-to-end test, redacted security test report. CI: rustfmt/clippy/cargo test; UI lint/typecheck/test; schema validation; dependency audit, license scan, secret scanning; pinned CI steps with least permissions and no release secrets on PRs. Use OS native runners, manual VM/device follow-up. Security scans help but do not establish confidentiality.

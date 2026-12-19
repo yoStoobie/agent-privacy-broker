@@ -1,6 +1,6 @@
 # Veil · private context for coding assistants
 
-**Proposed M4C design · synthetic fixtures only.** No CLI, provider or operating system currently has verified Veil support. This document defines the [requirements](SRD.md#6d-veil--local-control-of-model-context), [trust boundary](ARCHITECTURE.md#11d-veil-context-boundary) and [decision under review](adr/015-veil.md). It does not configure either client.
+**Proposed design · synthetic data only.** No CLI, provider or operating system currently has verified Veil support. M4C uses local fixtures. [M6](#m6-provider-qualification) adds separate client and provider checks. [M7](#m7-real-data-decision) governs real-data eligibility. See the [requirements](SRD.md#6d-veil--local-control-of-model-context), [trust boundary](ARCHITECTURE.md#11d-veil-context-boundary) and [decision under review](adr/015-veil.md).
 
 Veil lets the owner decide which facts a model needs. The local broker replaces selected identities with short-lived aliases, shows the final request and restores approved labels on the owner's screen. The model learns how to refer to the aliases. It never receives the mapping or a way to ask for it.
 
@@ -92,4 +92,33 @@ Generate new synthetic markers per run. Randomize labels, swap which component r
 | Containment · FR-049/054/055 | No external traffic. Test direct connection attempts, hidden context, forged aliases, prompt injection, malformed streams, retries and tool requests. Check the entire process tree and local writes. |
 | Owner experience · NFR-15 | Verify keyboard, screen reader and high-contrast review and cancellation. Report false positives, missed sensitive spans, task success, added bytes and median and p95 local latency on a versioned synthetic corpus. Any protected canary miss blocks advancement. |
 
-For FR-058, maintain separate **unverified** entries for Claude Code and Codex CLI on each OS until a reviewed build passes the same checks with its actual startup, authentication, storage and network behavior. A fixture pass cannot qualify a client. External inference needs a separate maintainer decision on authorization, destination, data handling and network access. Real data still requires M7. No test establishes anonymity or protection against a compromised host.
+## M6 provider qualification
+
+Keep separate results for each CLI build, OS, authentication path, feature set and provider profile under FR-058. Start every combination as **unverified**. A passing result applies only to the recorded scope.
+
+| Path | Real executable, local mock | Owner-operated live evaluation |
+|---|---|---|
+| Claude Code | M6.9 · APB-64 | M6.11 · APB-66 · Anthropic Claude Messages API |
+| Codex CLI | M6.10 · APB-65 | M6.12 · APB-67 · OpenAI Responses API |
+
+### Before any live request
+
+1. After M5 acceptance and APB-43 isolation review, qualify the pinned CLI against a local mock with synthetic authentication. Apply the M4C checks to actual startup, pre-send storage, trusted approval, child processes, all outbound traffic and teardown. An incompatible or disabled profile cannot advance.
+2. Require APB-45 controls for the exact registered destination and transport. Review the client and provider profile independently. Development and CI integration tests stay offline under NFR-12. Keep the live evaluation blocked until the maintainer resolves any conflict with [AGENTS.md](../AGENTS.md) and NFR-12.
+3. Obtain independent security review and written maintainer authorization for the separate owner-operated evaluation. Record the allowed destination, authentication boundary, data handling, retention settings, model, request and spending limits, and stop conditions. Keep authentication outside the agent, corpus and evidence. This document grants no network or credential permissions.
+
+### What each live run must demonstrate
+
+Use an isolated environment with fresh fictional reports and protected markers. Exclude real files, account history, private context and production identities. Run the qualified CLI through Veil and its [fixed provider adapter](ARCHITECTURE.md#11e-live-provider-boundary). A direct API call would bypass the controls under evaluation.
+
+- **Utility.** Repeat the [worked task](#worked-task), swap the regressing component and include a no-change case. Require correct relationships, stable aliases across both turns and accurate owner-only restoration. Withhold a required fact and verify a local refusal without a request.
+- **Disclosure.** Compare the approved model payload and permitted metadata to the final request in memory before dispatch. Stop on any discrepancy or protected marker. Require a single send per consumed grant, zero protected markers outside the trusted boundary and no other destination. Verify a complete response from the intended provider.
+- **Failure handling.** Denial, edits, expiry, lock and revocation before dispatch must send nothing. Failures, timeouts and interrupted streams must never trigger retry or fallback. Exercise fault injection and deliberate leak controls only against local fixtures.
+
+For each provider retain a redacted completion record with the date, candidate revision, CLI build, OS, authentication method, feature set, model, API profile, transport, policy, case and request counts, utility, leakage and failure results. Record gaps and the independent review outcome. Exclude request and response bodies, headers, credentials, screenshots and raw traces from evidence and Lyra. No test establishes anonymity or protection against a compromised host.
+
+## M7 real-data decision
+
+APB-50 requires an independent reviewer to verify **both APB-66 and APB-67** on the release candidate. For earlier evidence, document why the tested paths are equivalent by comparing relevant code, dependencies, runtime configuration, client, provider, model, transport and policy. Requalify affected paths when inputs change or equivalence cannot be established.
+
+Record the reviewed scope and evidence references in APB-50. Missing, failed or obsolete results block approval. Mock results, skipped or disabled profiles and ticket closure cannot substitute for a live pass. After both passes and the other [release checks](SRD.md#7-release-acceptance), the owner must separately approve real-data use in writing. No test result changes the operating mode.

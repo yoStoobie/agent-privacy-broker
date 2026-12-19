@@ -168,6 +168,7 @@ Owner registers schema-controlled operation, fixed HTTPS host/port/path/method, 
 | Threat | Controls | Residual / gate |
 |---|---|---|
 | Veil context bypass or alias disclosure | Trusted input before CLI access, isolated synthetic workspace, fixed protocol, exact outbound approval, display-only mapping | Provider can infer identities from context. Disable profiles with unverified egress, history or approval paths. |
+| Live evaluation sends more than the owner approved | Fixed provider adapter, final in-memory comparison, one-use grant, bounded response and no fallback | Stop before transport on mismatch. Disclosed content cannot be recalled. Requalify affected paths after changes. |
 | Prompt injection / confused deputy | Model untrusted, exact scoped registry, verified approval, no raw tool | User may approve malicious legitimate request; UX and risk warning |
 | Whole-host/same-user malware | Separate process/identity, OS ACLs, sandbox/VM for untrusted code | Root/admin, kernel, debugger/screen compromises not solved; explicit non-goal |
 | Replay/race | Digest binding, atomic consume, live version recheck, short TTL | In-flight side effects not reversible |
@@ -248,8 +249,23 @@ flowchart LR
 
 The diagram shows model traffic. Existing MCP operations keep their own grants and status-only receipts. An alias confers no authority. The mock provider represents the disclosure boundary even on loopback. See [ADR-015](adr/015-veil.md) for alternatives, risks and rollback.
 
+## 11E. Live provider boundary
+
+The M4C diagram also describes the offline M6 checks when an isolated, pinned Claude Code (APB-64) or Codex CLI (APB-65) process replaces the fixture client. The destination remains a local mock. Development and CI have no live provider route.
+
+For a [separately authorized M6 evaluation](VEIL.md#before-any-live-request), only the broker's registered adapter may cross the external boundary. The owner selects one qualified profile. The CLI cannot select an upstream URL, obtain provider credentials or connect directly. APB-45 binds the destination and verifies transport policy. Keep authentication separate from model content, owner previews and diagnostics.
+
+| Path through Veil | Last check before dispatch |
+|---|---|
+| APB-64 → APB-66 · Anthropic Claude Messages API | Validate the Messages query, version and beta headers, system content, blocks and tools. Keep token counts local. Reject unapproved features, opaque blocks and extra calls. |
+| APB-65 → APB-67 · OpenAI Responses API | Validate instructions, typed input, tools and metadata. Require local history and `store: false`. Reject remote state, remote tools, background jobs, reconnects and unreviewed transports. |
+
+The broker compares the final serialized model payload and permitted metadata with the approved request in memory. Reject drift, protected markers or expired authority before sending any bytes. Revalidate and consume the grant once. Validate the untrusted stream through provider completion before returning sanitized text or resolving display aliases. On uncertain delivery, report uncertainty and stop. Never retry, redirect or switch providers automatically.
+
+Only redacted results cross into the [M7 review](VEIL.md#m7-real-data-decision). APB-50 requires independent verification of both live passes for the candidate or an evidenced equivalent and separate written owner approval. The adapter has no authority to enable real-data mode.
+
 ## 12. Architecture decision records to ratify
 
-[ADR-015](adr/015-veil.md) proposes the M4C Veil context boundary and CLI qualification criteria. Owner review is pending.
+[ADR-015](adr/015-veil.md) proposes the M4C Veil context boundary, M6 client and provider qualification and M7 evidence requirements. Owner review is pending.
 
 ADR-001 Tauri/Rust and workspace layout; ADR-002 vetted crypto/KDF/record format and review; ADR-003 transport/pairing and threat boundaries; ADR-004 managed browser vs extension; ADR-005 status-only API adapters; ADR-006 cross-platform key store/packaging; ADR-007 release and code signing; ADR-008 license; ADR-009 future stronger agent isolation; ADR-010 ingestion/OCR; ADR-011 PQC/crypto agility; ADR-012 encrypted folder native integration. ADR-013 fixture contract. [ADR-014](adr/014-m0-leakage.md) M0 synthetic leakage boundary, pending owner review. Each includes options, rationale, security consequences, status, rollback and owner. Dependency versions and exact library selections must be reviewed at kickoff; no invented claims of compatibility.

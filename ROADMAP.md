@@ -14,7 +14,9 @@ All milestones use synthetic data until a separate real-data decision. The proje
 | M4B · Folders | Bounded native import that preserves originals, encrypted hierarchy and traversal rejection |
 | M4C · [Veil](docs/VEIL.md) | Review exactly what leaves the machine, keep aliases local to a session and demonstrate a useful two-turn task through both Claude Code and Codex protocol fixtures with no protected canary disclosure |
 | M5 · Synthetic preview | Native install and smoke evidence, limitations and a separate publication decision |
-| M6 · Beta | Recovery, stronger isolation, signed updates and platform-specific reviews |
-| M7 · Release review | Independent assessment, remediation, incident drills and explicit owner sign-off |
+| M6 · Beta | Recovery, stronger isolation, signed updates, platform reviews and [Veil qualification](docs/VEIL.md#m6-provider-qualification) through both live APIs using synthetic data |
+| M7 · Release review | Independent assessment, remediation, incident drills, [verified results from both providers](docs/VEIL.md#m7-real-data-decision) and written owner approval before any real-data use |
 
-M4C covers synthetic requests to a local mock provider. Live CLI compatibility, external inference and real data each need separate review. See the [implementation plan](docs/IMPLEMENTATION.md) for scope and the [security policy](SECURITY.md) for current support.
+M4C uses local protocol fixtures. In M6, Claude Code (APB-64) and Codex CLI (APB-65) first run against a local mock. Separate authorization is required for the owner to test Veil with synthetic inputs against the live Anthropic Claude Messages API (APB-66) and OpenAI Responses API (APB-67).
+
+M7 (APB-50) stays blocked until an independent reviewer verifies both live passes for the release candidate or a documented equivalent. Passing the tests does not authorize real data. See the [implementation plan](docs/IMPLEMENTATION.md) and [security policy](SECURITY.md).
