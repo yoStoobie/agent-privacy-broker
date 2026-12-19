@@ -18,6 +18,7 @@ Other platforms remain unverified. See the [M0 review and reproduction steps](ch
 
 - [Software requirements](docs/SRD.md)
 - [Local document ingestion and OCR](docs/DOCUMENT-INGESTION.md)
+- [Veil · planned privacy controls for Claude Code and Codex](docs/VEIL.md)
 - [Architecture and threat model](docs/ARCHITECTURE.md)
 - [Implementation and release plan](docs/IMPLEMENTATION.md)
 - [Competitive research and community launch](docs/RESEARCH-AND-LAUNCH.md)

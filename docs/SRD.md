@@ -117,6 +117,24 @@ Owner may select whole folders or files via native Windows File Explorer, macOS 
 
 M4B required for synthetic preview and integration; M6 adds vetted mounted mode. Secure broker-only mode remains default. Files dropped into a native mount while unlocked are encrypted at rest by the supported backend, but host applications may cache plaintext, copy data, create backups or access it with same-user privileges. Explicitly exclude OS-wide protection, full disk encryption, and protection of originals outside the encrypted store.
 
+## 6D. Veil — local control of model context
+
+[Veil](VEIL.md) specifies the M4C synthetic preview. The owner should be able to ask a question about private material, inspect the exact proposed disclosure and read a useful answer locally. A provider can analyze everything it receives, including the relationships between aliases. If the task itself is confidential, keep it local. FR-007/008, FR-011, FR-016, FR-030 and FR-047 still apply.
+
+| ID | P | Requirement | Acceptance evidence |
+|---|---|---|---|
+| FR-049 | P0 | Start only from a paired, isolated session with a trusted originating chat. Show provider, mode and coverage before input. Deny unsupported configurations. | Unpaired client, missing control, changed profile and failed isolation produce no send. |
+| FR-050 | P0 | Build context locally from owner input and approved, typed facts. Account for every instruction, turn, file reference, tool field and metadata field. Block unknown or opaque inputs. | Seed every channel including filenames, hidden instructions, tool errors and summaries. Reject unsupported attachments and overflow before sending bytes. |
+| FR-051 | P0 | Issue random per-session aliases for selected entities. Keep the mapping in trusted memory. Exclude credentials from substitution and restoration. | Reuse across turns, distinguish homonyms, rotate across clients and sessions, reject collisions and forged aliases. |
+| FR-052 | P0 | Default to Strict. Require explicit selection of Veiled. Local Only forbids remote processing. Never silently weaken the policy. | Compare the same task across modes, including uncertain text, unavailable local processing and a mid-turn mode change. |
+| FR-053 | P0 | Show the final model request in the trusted chat and require a single-use decision bound to its bytes and destination. | Compare approved and captured fixture bytes. Mutate history, headers, model, tool schema, source version or target. Deny changes, replay and expired grants. |
+| FR-054 | P0 | Restrict each adapter to its registered protocol and local fixture. No alternate endpoint, background upload, passthrough credential or generic proxy. | Exercise Messages and Responses independently. Deny unexpected paths, redirects, retries, side channels and unsupported transports. |
+| FR-055 | P0 | Keep agent history sanitized. Restore only approved display labels in inert owner text. No executable output or reverse lookup. | Split aliases across stream chunks. Try links, code, tool calls, foreign aliases and incomplete replies. Inspect the next turn for restored data. |
+| FR-056 | P0 | Invalidate mappings, grants and pending work on session end, lock, revocation, timeout or restart. Minimize audit under FR-012. | Race cancel with dispatch, simulate disconnect and crash, verify no automatic resume, stale display or payload in storage or diagnostics. |
+| FR-057 | P0 | Preserve useful relationships across turns and explain when a task requires withheld facts. Keep calculations local or decline. | Complete the [worked task](VEIL.md#worked-task) with both fixtures. Withhold a required comparison and verify a clear refusal without invented values. |
+| FR-058 | P1 | Qualify each actual CLI version, OS, authentication path and feature set independently before offering protected use. | M6 review requires native evidence for confinement, pre-send storage, approval identity and all outbound traffic. Unknown combinations remain disabled. |
+| NFR-15 | P0 | Measure leakage, utility, accessibility and cost of local processing separately for each profile and platform. | Apply the [M4C exit gate](VEIL.md#m4c-exit-gate) and publish only aggregate synthetic results and gaps. |
+
 ## M0 verification map
 
 The [review record](../changes/APB-8.md) links build and startup evidence. Each row describes partial evidence for a future product requirement. No real data is permitted.
