@@ -10,6 +10,7 @@
     "windows": [
       {
         "title": "Agent Privacy Broker design preview",
+        "additionalBrowserArgs": "--disable-background-networking --host-resolver-rules=\"MAP * ~NOTFOUND, EXCLUDE localhost\"",
         "width": 960,
         "height": 640
       }
