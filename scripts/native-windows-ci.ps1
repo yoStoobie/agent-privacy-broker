@@ -24,11 +24,20 @@ if (!$profiles.Count -or (Get-NetFirewallProfile -PolicyStore ActiveStore -Name 
 }
 
 function Get-BlockedTraffic($program, $role) {
+  $stage = 'query'
   try {
     $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
     if ($LASTEXITCODE -ne 0) { throw 'Query failed' }
-    $xml = [xml]($raw -join "`n")
+    $text = ($raw -join "`n").Replace([string][char]0, '').Trim().TrimStart([char]0xfeff)
+    $stage = 'no event document'
+    $first = $text.IndexOf('<')
+    $last = $text.LastIndexOf('>')
+    if ($first -lt 0 -or $last -le $first) { throw 'No XML' }
+    $stage = 'event document parsing'
+    $xml = [xml]$text.Substring($first, $last - $first + 1)
+    $stage = 'event container'
     if (!$xml.SelectSingleNode('//netEvents')) { throw 'Unexpected event format' }
+    $stage = 'event classification'
     $counts = @{ TCP = 0; UDP = 0; Other = 0 }
     foreach ($event in $xml.SelectNodes("//*[type='FWPM_NET_EVENT_TYPE_CLASSIFY_DROP']")) {
       if ($event.classifyDrop.msFwpDirection -eq 'MS_FWP_DIRECTION_IN' -or $event.classifyDrop.isLoopback -eq 'true') { continue }
@@ -42,7 +51,7 @@ function Get-BlockedTraffic($program, $role) {
       }
     }
   } catch {
-    throw 'Cannot verify filtered Windows firewall events'
+    throw "Cannot verify filtered Windows firewall events for $role at $stage"
   }
   Write-Host "WFP outbound drops for $role TCP=$($counts.TCP) UDP=$($counts.UDP) other=$($counts.Other)"
   return $counts.TCP + $counts.UDP + $counts.Other
