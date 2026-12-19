@@ -57,10 +57,70 @@ function Get-BlockedTraffic($program, $role) {
   return $counts.TCP + $counts.UDP + $counts.Other
 }
 
-function Assert-OfflineStartup($status) {
+$subcategory = '{0CCE9226-69AE-11D9-BED3-505054503030}'
+function Get-ConnectionAudit {
+  $line = @(auditpol.exe /get "/subcategory:$subcategory" /r | Where-Object { $_.Contains($subcategory, [StringComparison]::OrdinalIgnoreCase) })
+  if ($LASTEXITCODE -or $line.Count -ne 1 -or $line[0] -notmatch ',"?([0-3])"?\s*$') { throw 'Cannot read connection audit state' }
+  return [int]$Matches[1]
+}
+
+function Set-ConnectionAudit($mode) {
+  $success = if ($mode -band 1) { 'enable' } else { 'disable' }
+  $failure = if ($mode -band 2) { 'enable' } else { 'disable' }
+  auditpol.exe /set "/subcategory:$subcategory" "/success:$success" "/failure:$failure" | Out-Null
+  if ($LASTEXITCODE -or (Get-ConnectionAudit) -ne $mode) { throw 'Cannot verify connection audit state' }
+}
+
+Add-Type -Namespace Apb -Name AuditDevice -MemberDefinition @'
+[System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
+public static extern uint QueryDosDevice(string drive, System.Text.StringBuilder target, int capacity);
+'@
+
+function Read-ConnectionAudit($program, $role, $since) {
+  $device = [Text.StringBuilder]::new(512)
+  if (![Apb.AuditDevice]::QueryDosDevice($program.Substring(0, 2), $device, $device.Capacity)) { throw 'Cannot resolve audit application' }
+  $path = ($device.ToString() + $program.Substring(2)).ToLowerInvariant()
+  if ($path.Contains("'")) { throw 'Unexpected image path' }
+  $query = "*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5156 or EventID=5157 or EventID=5158) and TimeCreated[@SystemTime >= '$since']]] and *[EventData[Data[@Name='Application']='$path']]"
+  $reader = [System.Diagnostics.Eventing.Reader.EventLogReader]::new([System.Diagnostics.Eventing.Reader.EventLogQuery]::new('Security', 'LogName', $query))
+  $counts = @{}
+  $external = 0
+  try {
+    while ($null -ne ($record = $reader.ReadEvent())) {
+      try {
+        $fields = @{}
+        foreach ($item in ([xml]$record.ToXml()).Event.EventData.Data) { $fields[$item.Name] = $item.InnerText }
+        if ($fields.Application -ne $path) { throw 'Unexpected application' }
+        $protocol = switch ($fields.Protocol) { '6' { 'TCP' } '17' { 'UDP' } default { 'other' } }
+        $action = if ($record.Id -eq 5158) { 'bind' } else {
+          $address = [ipaddress]::Parse($fields.DestAddress)
+          if ($address.IsIPv4MappedToIPv6) { $address = $address.MapToIPv4() }
+          if ($fields.Direction -eq '%%14592') { 'inbound' }
+          elseif ($fields.Direction -ne '%%14593') { throw 'Unexpected direction' }
+          elseif ([ipaddress]::IsLoopback($address)) { 'loopback' }
+          else {
+            $external++
+            if ($record.Id -eq 5157) { 'blocked-outbound' } else { 'permitted-outbound' }
+          }
+        }
+        $counts["$protocol $action"]++
+      } finally { $record.Dispose() }
+    }
+  } catch { throw 'Cannot classify preview audit events' }
+  finally { $reader.Dispose() }
+  Write-Host "WFP audit $role external=$external"
+  foreach ($key in $counts.Keys) { Write-Host "WFP audit $role $key count=$($counts[$key])" }
+  return $external
+}
+
+function Assert-OfflineStartup($status, $since) {
+  Start-Sleep -Seconds 2
+  $external = Read-ConnectionAudit $preview 'preview' $since
+  $external += Read-ConnectionAudit $webview 'WebView2' $since
   $blocked = Get-BlockedTraffic $preview 'preview'
   $blocked += Get-BlockedTraffic $webview 'WebView2'
   if ($status) { throw 'Windows smoke failed' }
+  if ($external) { throw 'Observed external connection activity' }
   if ($blocked) { throw 'Windows firewall blocked outbound traffic during smoke' }
 }
 
@@ -72,18 +132,28 @@ try {
     $active = Get-NetFirewallRule -PolicyStore ActiveStore -Name $rule.Name
     if ($active.Enabled -ne 'True' -or $active.Action -ne 'Block') { throw 'Outbound block unavailable' }
   }
-  $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = $private
-  $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-profile"
-  $env:APB_CI_WEBVIEW = $webview
-  Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
-  node scripts/verify.mjs smoke
-  Assert-OfflineStartup $LASTEXITCODE
+  $prior = Get-ConnectionAudit
+  try {
+    Set-ConnectionAudit 3
+    Write-Host 'WFP connection auditing active'
+    $env:WEBVIEW2_BROWSER_EXECUTABLE_FOLDER = $private
+    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-profile"
+    $env:APB_CI_WEBVIEW = $webview
+    Write-Output 'Windows offline probe has active outbound blocks for the preview and private WebView2 runtime'
+    $since = [DateTime]::UtcNow.ToString('o')
+    node scripts/verify.mjs smoke
+    Assert-OfflineStartup $LASTEXITCODE $since
 
-  if ($env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) { throw 'Unexpected inherited browser overrides' }
-  $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-ordinary"
-  Write-Output 'Windows ordinary startup under the same outbound blocks without smoke proxy overrides'
-  node scripts/native-smoke.mjs --ordinary-startup
-  Assert-OfflineStartup $LASTEXITCODE
+    if ($env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS) { throw 'Unexpected inherited browser overrides' }
+    $env:WEBVIEW2_USER_DATA_FOLDER = Join-Path $env:RUNNER_TEMP "$group-ordinary"
+    Write-Output 'Windows ordinary startup under the same outbound blocks without smoke proxy overrides'
+    $since = [DateTime]::UtcNow.ToString('o')
+    node scripts/native-smoke.mjs --ordinary-startup
+    Assert-OfflineStartup $LASTEXITCODE $since
+  } finally {
+    Set-ConnectionAudit $prior
+    Write-Host 'WFP connection auditing restored'
+  }
 } finally {
   foreach ($rule in $rules) { Remove-NetFirewallRule -Name $rule.Name }
 }
