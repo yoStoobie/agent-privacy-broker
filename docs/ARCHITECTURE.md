@@ -167,6 +167,7 @@ Owner registers schema-controlled operation, fixed HTTPS host/port/path/method, 
 
 | Threat | Controls | Residual / gate |
 |---|---|---|
+| Veil context bypass or alias disclosure | Trusted input before CLI access, isolated synthetic workspace, fixed protocol, exact outbound approval, display-only mapping | Provider can infer identities from context. Disable profiles with unverified egress, history or approval paths. |
 | Prompt injection / confused deputy | Model untrusted, exact scoped registry, verified approval, no raw tool | User may approve malicious legitimate request; UX and risk warning |
 | Whole-host/same-user malware | Separate process/identity, OS ACLs, sandbox/VM for untrusted code | Root/admin, kernel, debugger/screen compromises not solved; explicit non-goal |
 | Replay/race | Digest binding, atomic consume, live version recheck, short TTL | In-flight side effects not reversible |
@@ -222,6 +223,33 @@ Mode B: explicitly owner-unlocked mounted volume, least-privilege adapter to a r
 
 ADR-012 must evaluate dependency licensing, signing, permissions, native OS/CPU compatibility, performance and audit. Test shell invocation, source traversal/races, encrypted backing storage, successful restore, disk-full, crash/open handles, mount lock, cache leakage, and synthetic canary absence from agent responses. M4B broker-only import; M6 optional mount. Sources: https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/integrate-packaged-app-with-file-explorer ; https://winfsp.dev/rel/ ; https://macfuse.github.io/ ; https://github.com/libfuse/libfuse .
 
+## 11D. Veil context boundary
+
+The [M4C design](VEIL.md) puts the private conversation and the alias map on the owner side of the broker. The coding client receives a reduced task and runs without the original workspace. The broker checks the complete request again after the client adds its own context. A gateway alone cannot undo an earlier transcript write or intercept an unrelated network connection.
+
+```mermaid
+flowchart LR
+  subgraph trusted[Trusted local boundary]
+    H[Originating owner chat] --> P[Policy and context builder]
+    P --> M[(Session map in memory)]
+    P --> G[Request validator and grant check]
+    G -->|Exact preview| H
+    H -->|Single-use decision| G
+    M --> D[Inert owner display]
+    D --> H
+  end
+  P -->|Reduced task| C[Isolated CLI fixture]
+  C -->|Complete request| G
+  G -->|Approved bytes only| F[Local mock provider]
+  F -->|Untrusted stream| V[Bounded response validator]
+  V -->|Alias text| C
+  V -->|Validated text| D
+```
+
+The diagram shows model traffic. Existing MCP operations keep their own grants and status-only receipts. An alias confers no authority. The mock provider represents the disclosure boundary even on loopback. See [ADR-015](adr/015-veil.md) for alternatives, risks and rollback.
+
 ## 12. Architecture decision records to ratify
+
+[ADR-015](adr/015-veil.md) proposes the M4C Veil context boundary and CLI qualification criteria. Owner review is pending.
 
 ADR-001 Tauri/Rust and workspace layout; ADR-002 vetted crypto/KDF/record format and review; ADR-003 transport/pairing and threat boundaries; ADR-004 managed browser vs extension; ADR-005 status-only API adapters; ADR-006 cross-platform key store/packaging; ADR-007 release and code signing; ADR-008 license; ADR-009 future stronger agent isolation; ADR-010 ingestion/OCR; ADR-011 PQC/crypto agility; ADR-012 encrypted folder native integration. ADR-013 fixture contract. [ADR-014](adr/014-m0-leakage.md) M0 synthetic leakage boundary, pending owner review. Each includes options, rationale, security consequences, status, rollback and owner. Dependency versions and exact library selections must be reviewed at kickoff; no invented claims of compatibility.

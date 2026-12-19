@@ -36,11 +36,12 @@ Use a monorepo, Rust cargo workspace and pnpm for UI. Pin stable toolchains foll
 | M4 API adapter | 1–2 weeks | Fixed operation fixture, credential injection, typed receipt, SSRF and echo tests |
 | M4A document ingestion & OCR | 2–4 weeks | Local synthetic file imports, candidate review, encrypted promotion and security tests |
 | M4B encrypted folders / native explorer import | 2–4 weeks | Managed encrypted folders, owner-only native file manager integration |
+| M4C Veil | TBD | Owner-reviewed synthetic context, local display and two offline protocol fixtures |
 | M5 preview distribution | 2 weeks | 3 OS smoke tests, test-only packages, public demo, docs and known limitations |
 | M6 beta hardening | 4–8+ weeks | Backup/recovery, vetted external adapters, isolation validation, signed builds, review |
 | M7 real-data release | TBD | Independent assessment, remediation, incident drills, maintainer sign-off |
 
-Preview ~15–23 weeks, subject to platform and reviewer availability. Parallelizable UI/testing work can reduce elapsed time but not security gates. Independent review and signing arrangements may extend beta.
+The earlier 15–23 week preview estimate excludes M4C. Re-estimate after the Veil boundary review. Independent review and signing arrangements may extend beta.
 
 ### M0 — Foundation
 - M0.1 Ratify project name, license, repo ownership, governance; create public main branch with README, SECURITY, AGENTS, docs; use issue templates with no-secret warning.
@@ -98,6 +99,16 @@ Review the [evidence and remaining checks](../changes/APB-8.md), [requirements m
 - M4B.4 Trusted owner collection browser, encrypted file/folder lifecycle, selected supported document OCR entry, policy metadata scoping and no MCP read/export/list-all. Test locked state, revoked ref, raw file/path leakage, storage full, interrupted import, Unicode/deep tree, malicious junction/symlink. 
 - Exit FR-042–045 and NFR-14 preview subset; safe broker-only encrypted folders, no mounted-mode claim. M5 demo native file-manager import on all verified platforms.
 
+### M4C — Veil
+
+Start after M4B owner acceptance. Reuse M1 vault locking, M1A reviewed primitives, M2 identity and grants, M4 fixed destinations and M4A/B owner-selected sources. Follow [Veil](VEIL.md) in order.
+
+- M4C.1 Review [ADR-015](adr/015-veil.md), enumerate every input and output, pin synthetic protocol profiles and write positive and negative fixtures.
+- M4C.2 Build the trusted chat fixture, session aliases, Strict and Veiled transformations, local-only refusal and display-only restoration. Demonstrate a useful two-turn task.
+- M4C.3 Bind the final request preview to a single grant. Exercise Claude Code Messages and Codex Responses independently against a local mock, including interrupted streams and unexpected requests.
+- M4C.4 Record the native evidence matrix, leakage controls, usability and utility results. Obtain owner and independent security review of the boundary before M5.
+- Exit when the [M4C gate](VEIL.md#m4c-exit-gate) passes on all preview targets. M5 demonstrates fixtures only. M6 may evaluate pinned, isolated CLI builds after separate approval. M7 retains the independent real-data decision.
+
 ### M5 — Preview packaging and community demo
 - M5.1 OS artifacts Windows MSI/NSIS, macOS DMG, Linux deb/AppImage with documented preview signing status. Do not distribute unsigned binaries as production.
 - M5.2 Native manual smoke: install, onboarding, lock, pairing, approve, revoke, audit, uninstall; no admin rights for runtime where possible.
@@ -131,6 +142,7 @@ Review the [evidence and remaining checks](../changes/APB-8.md), [requirements m
 | transport | malformed/oversized MCP messages, status-only schema, no debug stdout, pairing challenge replay | FR-015; NFR-02 |
 | post-quantum | AEAD/KEM/signature vectors, hybrid TLS peer/group verification, downgrade, suite tamper, migration and provider absence | FR-034–041; NFR-13 |
 | folder vault | native picker/context action, hierarchy/Unicode, symlink/junction, disk-full/cancel, plaintext scan, encrypted restore, mount/lock/open handles | FR-042–048; NFR-14 |
+| [Veil](VEIL.md) | Two-turn task, alias isolation, exact preview, protocol replay, bypass denial, display and leakage controls | FR-049–057, NFR-15 (M4C), FR-058 (M6 evaluation) |
 | recovery & supply chain | restore/tamper, signed update refusal, migration, dependency audit, SBOM, release verification | FR-017/018/022; NFR-08/09/11 |
 
 Add tests first for trust boundaries, property/fuzz tests for parsers and state machine, fixture-only end-to-end test, redacted security test report. CI: rustfmt/clippy/cargo test; UI lint/typecheck/test; schema validation; dependency audit, license scan, secret scanning; pinned CI steps with least permissions and no release secrets on PRs. Use OS native runners, manual VM/device follow-up. Security scans help but do not establish confidentiality.
