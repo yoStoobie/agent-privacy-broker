@@ -159,6 +159,7 @@ PY
 
 title=$1
 status=0
+xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' /usr/bin/python3 -I scripts/native-owner-linux.py || status=1
 probe x11 xvfb-run -a -s '-screen 0 1280x800x24 -nolisten tcp' || status=1
 
 access_home=$(mktemp -d "$XDG_RUNTIME_DIR/access.XXXXXXXX")
@@ -177,5 +178,6 @@ for _ in {1..100}; do
   sleep 0.1
 done
 [[ -S "$XDG_RUNTIME_DIR/$WAYLAND_DISPLAY" ]]
+/usr/bin/python3 -I scripts/native-owner-linux.py || status=1
 probe wayland || status=1
 exit "$status"

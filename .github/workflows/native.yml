@@ -42,6 +42,12 @@ jobs:
           cargo test --locked --release -p apb-vault -- --test-threads=1
           cargo build --locked --release -p apb-vault
           pwsh -NoProfile -File scripts/native-vault.ps1
+      - name: Check macOS owner prerequisites without signing
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang -fobjc-arc -framework AppKit -framework Security -framework LocalAuthentication scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
+          "$RUNNER_TEMP/apb-owner"
 
   preview:
     strategy:
@@ -111,6 +117,18 @@ jobs:
           if [[ "$RUNNER_OS" == macOS ]]; then test "$(uname -m)" = arm64; fi
       - name: Verify contracts, fixtures, leakage and unsigned native build
         run: node scripts/verify.mjs full
+      - name: Verify Windows owner store and session handling
+        if: runner.os == 'Windows'
+        timeout-minutes: 4
+        shell: pwsh
+        run: ./scripts/native-owner-windows.ps1
+      - name: Check macOS owner prerequisites without signing
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          set -euo pipefail
+          clang -fobjc-arc -framework AppKit -framework Security -framework LocalAuthentication scripts/native-owner-macos.m -o "$RUNNER_TEMP/apb-owner"
+          "$RUNNER_TEMP/apb-owner"
       - name: Exercise Windows preview under scoped outbound blocks
         if: runner.os == 'Windows'
         shell: pwsh

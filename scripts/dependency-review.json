@@ -5,7 +5,7 @@
     "Cargo.toml": "aa3039f70204711691a7e302c94ed4294631f0a66be4385b84e8741b3a53f200",
     "apps/desktop/package.json": "b3b266c4481fa1870faa55e7eff507621f03eba05864eb1c925d0cde75deae82",
     "apps/desktop/src-tauri/Cargo.toml": "f89897468fccabbcde08a51b860554f0dbea5f43e575d7bb60993939f5de5b9c",
-    "crates/vault/Cargo.toml": "8d0476725237c3737a5d0dedb8655c46023635c0f79fd504cd7b6fb47da6144c",
+    "crates/vault/Cargo.toml": "b8ec3526eafc2ad485a3f2930bd639622c216e5ccc6e7f1d717f4e9ca62afa9b",
     "package.json": "5127e1058337583fcebf8295e96861086433e92eb249578f5625e275c16a7423",
     "pnpm-lock.yaml": "59d37cc71963234239a814eee3624cfb9b61134b3b3a055b38cf88fd7c2cef62",
     "pnpm-workspace.yaml": "c206740db71f8f4832f8fe2a68707c51b90f86cf109b8f92f32f9be4409edcd5"

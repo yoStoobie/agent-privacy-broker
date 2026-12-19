@@ -6,6 +6,9 @@ rust-version.workspace = true
 license.workspace = true
 publish = false
 
+[lints.rust]
+unexpected_cfgs = { level = "deny", check-cfg = ["cfg(apb_hosted)"] }
+
 [dependencies]
 aes-gcm = { version = "=0.11.1", default-features = false, features = ["aes","alloc","zeroize"] }
 argon2 = { version = "=0.6.0", default-features = false, features = ["alloc","zeroize"] }

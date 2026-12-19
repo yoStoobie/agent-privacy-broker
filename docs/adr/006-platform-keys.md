@@ -42,7 +42,30 @@ Same-user malware, accessibility tools, screen capture, compromised native servi
 
 APB-10 must run controlled-clock cases at 299, 300 and 301 seconds, with and without owner activity, including agent traffic, lock during edit, delayed store replies, process death and no replay after restart. APB-11 must check keyboard flow, named controls, forced colors, focus on lock, back navigation and reader announcements for leaks. APB-12 must correlate redacted results with OS, architecture, display session, package identity, store backend and build revision. Mark unsupported combinations and automation gaps explicitly. No target has passed these tests yet.
 
-Specify peer checks and event sources before implementation. Record pass, fail or unavailable separately per configuration. A disabled target earns no pass. APB-10 and APB-11 must exercise offline setup through lock. Unexpected external activity fails and incomplete attribution stays open.
+### APB-10 verification plan
+
+See the [APB-10 evidence map](../../changes/APB-10.md). This verification work does not enable a native owner surface or a real store for the desktop.
+
+For the isolated Windows probe, the item contains the 62 bytes of ADR-002 wrap context followed by its 107-byte sealed wrap. Reject any other size, profile or context. Retain the binding and a SHA-256 digest in process to check exact item continuity. A new process needs separately authenticated enrollment state. The fixed synthetic text probe uses an ASCII type and classification prefix followed by a colon-delimited label and synthetic value, entirely inside the schema 2 plaintext. The encrypted index and suite stay unchanged.
+
+The starting revision is [APB-9](../../changes/APB-9.md), merged as `2c9796c`. Its synthetic provider and migration probe establishes no owner identity. Keep external callers outside the owner path. A successful store read alone cannot authorize an edit.
+
+Before enrollment or unlock, subscribe to the session events below, then recheck the current session to catch a change during registration. Require the enrolled user, interactive session and verified application identity together. Bind the native form to the process and window that created it. Reject a second same-user process, a recycled process ID, webview input and caller-supplied identity. Invalidate outstanding work on subscription loss or identity change. Recheck after every asynchronous reply and before protected use.
+
+| Target | Identity to verify | Events and negative control |
+|---|---|---|
+| Windows 11 | Match the process token user SID and logon session to the enrolled profile and the native window's owning process. Check the protected file owner and ACL independently. | Register [WTS notifications for this session](https://learn.microsoft.com/en-us/windows/win32/api/wtsapi32/nf-wtsapi32-wtsregistersessionnotification) and observe suspend through [power broadcasts](https://learn.microsoft.com/en-us/windows/win32/power/wm-powerbroadcast). Exercise lock and disconnect with the store still readable. |
+| macOS | Check the active console user, app signing identity and effective Keychain access group. Test the unsigned build as a denial case. | Observe workspace sleep and session deactivation. Require separate evidence of actual screen lock. Leave the target unavailable if that signal cannot be verified. |
+| Ubuntu | Resolve the session bus service to its unique owner and verify its credentials and expected application identity. A matching UID alone is insufficient. | Watch service owner changes, logind session removal, activity and preparation for sleep. Verify the desktop's actual lock independently on Wayland and X11. Replace the service during a pending read and reject its reply. |
+
+| Requirement | Controlled sequence | Required result |
+|---|---|---|
+| FR-001 | In separate runs advance a monotonic clock from unlock to 299, 300 and 301 seconds. Repeat with agent traffic and with deliberate owner input at 299. | Only the owner input before expiry moves the deadline to 599. At the exact deadline, expire before processing input. A wall-clock change never extends access. |
+| FR-002 | Begin an edit, pause before commit, lock, unlock deliberately, then release the old edit. Repeat with stale versions, malformed fields and deleted references. | Reject the old operation even after unlock. Reopen and verify the last committed snapshot. A valid edit advances its version once. Expose only opaque references and safe status. |
+| FR-018 | Delay a store reply across lock, a newer unlock attempt or item replacement. Repeat with denied, missing and unavailable stores. | Discard stale results and clear transient material. A failed current attempt stays locked. Never create an item during recovery. |
+| NFR-04 | Terminate before commit and after commit but before acknowledgment. Restart and deliver a prior completion. | Start locked, authenticate again and reconcile the persisted generation. Do not replay either request. |
+
+Record pass, fail or unavailable separately per configuration. A disabled target earns no pass. APB-10 and APB-11 must exercise offline setup through lock. Unexpected external activity fails and incomplete attribution stays open.
 
 ## Rollback
 

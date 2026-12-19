@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-10](changes/APB-10.md) · Added synthetic session expiry, authenticated edits and deletion, and hosted platform checks. Owner entry remains disabled.
+
 - [APB-9](changes/APB-9.md) · Added synthetic checks for authenticated SQLite records, migration recovery, leakage and native provider timing. The desktop still accepts no owner data.
 
 - [APB-52](changes/APB-52.md) · Added accessibility checks for the native preview, strengthened contrast and expanded synthetic fixture checks.
