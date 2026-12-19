@@ -313,6 +313,118 @@ pub fn write(
     Ok(())
 }
 
+#[cfg(any(test, apb_hosted))]
+pub mod changes {
+    use super::*;
+
+    #[derive(Clone, Copy, PartialEq)]
+    pub struct Reference {
+        id: Id,
+        pub version: u64,
+    }
+
+    pub struct Snapshot {
+        pub generation: u64,
+        pub records: Vec<Reference>,
+    }
+
+    impl Index {
+        fn snapshot(&self) -> Snapshot {
+            Snapshot {
+                generation: self.generation,
+                records: self
+                    .records
+                    .iter()
+                    .map(|(&id, record)| Reference {
+                        id,
+                        version: record.generation,
+                    })
+                    .collect(),
+            }
+        }
+    }
+
+    pub fn list(db: &Connection, root: &Root) -> Result<Snapshot> {
+        let tx = db.unchecked_transaction()?;
+        let result = Index::load(&tx, root)?.snapshot();
+        tx.commit()?;
+        Ok(result)
+    }
+
+    pub struct Field<'a> {
+        pub kind: u8,
+        pub class: &'a str,
+        pub label: &'a str,
+        pub value: &'a [u8],
+    }
+
+    impl Field<'_> {
+        fn encode(&self) -> Result<Zeroizing<Vec<u8>>> {
+            if self.kind != 1
+                || self.class != "synthetic"
+                || !(1..=64).contains(&self.label.len())
+                || !self
+                    .label
+                    .bytes()
+                    .all(|c| c.is_ascii_alphanumeric() || c == b'-')
+                || self.value.len() <= b"SYNTHETIC-".len()
+                || self.value.len() > MAX_TEXT
+                || !self.value.iter().all(u8::is_ascii_graphic)
+            {
+                return Err(Denied);
+            }
+            text(self.value)?;
+            let mut bytes = Zeroizing::new(Vec::with_capacity(MAX_TEXT));
+            let prefix = b"SYNTHETIC-1:synthetic:";
+            if prefix.len() + self.label.len() + 1 + self.value.len() > MAX_TEXT {
+                return Err(Denied);
+            }
+            bytes.extend_from_slice(prefix);
+            bytes.extend_from_slice(self.label.as_bytes());
+            bytes.push(b':');
+            bytes.extend_from_slice(self.value);
+            Ok(bytes)
+        }
+    }
+
+    pub enum Change<'a> {
+        Add(Field<'a>),
+        Edit(Reference, Field<'a>),
+        Delete(Reference),
+    }
+
+    pub fn stage(
+        tx: &rusqlite::Transaction<'_>,
+        root: &Root,
+        snapshot: u64,
+        change: Change<'_>,
+    ) -> Result<Snapshot> {
+        let mut index = Index::load(tx, root)?;
+        if index.generation != snapshot || index.schema != 2 {
+            return Err(Denied);
+        }
+        match change {
+            Change::Add(field) => index.replace(tx, root, random()?, 0, &field.encode()?)?,
+            Change::Edit(record, field) => {
+                if record.version == 0 {
+                    return Err(Denied);
+                }
+                index.replace(tx, root, record.id, record.version, &field.encode()?)?;
+            }
+            Change::Delete(record) => {
+                if index.records.remove(&record.id).ok_or(Denied)?.generation != record.version
+                    || tx.execute("DELETE FROM records WHERE id=?1", [record.id])? != 1
+                {
+                    return Err(Denied);
+                }
+            }
+        }
+        index.generation = advance(snapshot)?;
+        index.persist(tx, root)?;
+        Ok(Index::load(tx, root)?.snapshot())
+    }
+}
+
 pub fn migrate(db: &mut Connection, root: &Root, backup: &mut Connection) -> Result<()> {
     configure(backup)?;
     if backup.query_row("SELECT count(*) FROM sqlite_schema", [], |r| {

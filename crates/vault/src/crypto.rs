@@ -124,6 +124,38 @@ pub struct Envelope {
 }
 
 impl Envelope {
+    #[cfg(any(test, apb_hosted))]
+    pub fn encode(&self) -> Zeroizing<Vec<u8>> {
+        let mut bytes = Zeroizing::new(self.context());
+        bytes.extend_from_slice(&self.blob);
+        bytes
+    }
+
+    #[cfg(any(test, apb_hosted))]
+    pub fn decode(bytes: &[u8]) -> Result<Self> {
+        if bytes.len() != 62 + HEADER + 48 || bytes[32..34] != [2, 19] {
+            return Err(Denied);
+        }
+        let blob = &bytes[62..];
+        let item = Self {
+            header: Header {
+                purpose: 1,
+                vault: blob[3..19].try_into().map_err(|_| Denied)?,
+                key: blob[19..35].try_into().map_err(|_| Denied)?,
+                generation: 1,
+            },
+            binding: bytes[..16].try_into().map_err(|_| Denied)?,
+            master: bytes[16..32].try_into().map_err(|_| Denied)?,
+            salt: bytes[34..50].try_into().map_err(|_| Denied)?,
+            profile: PROFILE,
+            blob: blob.to_vec(),
+        };
+        if item.context() != bytes[..62] || item.header.prefix() != blob[..43] {
+            return Err(Denied);
+        }
+        Ok(item)
+    }
+
     fn context(&self) -> Vec<u8> {
         let mut aad = self.binding.to_vec();
         aad.extend(self.master);

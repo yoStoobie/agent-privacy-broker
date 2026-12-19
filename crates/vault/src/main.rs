@@ -1,8 +1,14 @@
 mod crypto;
+#[cfg(apb_hosted)]
+mod native;
+#[cfg(any(test, apb_hosted))]
+mod owner;
+mod session;
 mod storage;
 
 use crypto::{password_key, random, Envelope};
 use rusqlite::Connection;
+use session::Session;
 use std::time::Instant;
 use zeroize::Zeroizing;
 
@@ -36,14 +42,31 @@ fn main() -> Result<()> {
     );
     let binding = random()?;
     let item = Envelope::create(binding, &password[..])?;
-    let root = item.unlock(binding, &password[..])?;
+    let mut session = Session::new();
+    let epoch = session.begin();
+    let reply = item.unlock(binding, &password[..]);
+    drop(password);
+    session.finish(&epoch, reply, Instant::now())?;
     let mut db = Connection::open_in_memory()?;
-    storage::initialize(&mut db, &root, 1)?;
+    session.access(&epoch, Instant::now(), |root| {
+        storage::initialize(&mut db, root, 1)
+    })?;
     let id = random()?;
-    storage::write(&mut db, &root, 1, id, 0, b"SYNTHETIC-PROBE")?;
+    session.owner_activity(&epoch, Instant::now())?;
+    session.access(&epoch, Instant::now(), |root| {
+        storage::write(&mut db, root, 1, id, 0, b"SYNTHETIC-PROBE")
+    })?;
     let mut backup = Connection::open_in_memory()?;
-    storage::migrate(&mut db, &root, &mut backup)?;
-    storage::verify(&db, &root)?;
+    session.access(&epoch, Instant::now(), |root| {
+        storage::migrate(&mut db, root, &mut backup)
+    })?;
+    session.access(&epoch, Instant::now(), |root| storage::verify(&db, root))?;
+    session.lock();
+    if session.access(&epoch, Instant::now(), |_| Ok(())).is_ok() {
+        return Err(Denied);
+    }
     println!("synthetic provider and migration checks passed");
+    #[cfg(apb_hosted)]
+    native::probe()?;
     Ok(())
 }
