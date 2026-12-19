@@ -23,13 +23,28 @@ if (!$profiles.Count -or (Get-NetFirewallProfile -PolicyStore ActiveStore -Name 
   throw 'Active firewall required for the offline smoke test'
 }
 
+function Get-AuditPath($program) {
+  $device = [Text.StringBuilder]::new(512)
+  if (![Apb.AuditDevice]::QueryDosDevice($program.Substring(0, 2), $device, $device.Capacity)) { throw 'Cannot resolve audit application' }
+  return ($device.ToString() + $program.Substring(2)).ToLowerInvariant()
+}
+
 function Get-BlockedTraffic($program, $role) {
   $stage = 'query'
   try {
-    $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
+    $path = Get-AuditPath $program
+    $raw = netsh.exe wfp show netevents file=- "appid=$path" timewindow=180 2>$null
+    if ($LASTEXITCODE -ne 0) {
+      Write-Host "WFP device path query failed for $role, checking the same image by drive path"
+      $raw = netsh.exe wfp show netevents file=- "appid=$program" timewindow=180 2>$null
+    }
     if ($LASTEXITCODE -ne 0) {
       $reason = switch -Regex ($raw -join ' ') {
         'denied|elevation' { 'access'; break }
+        'invalid handle|handle is invalid' { 'handle'; break }
+        'incorrect parameter|parameter is incorrect' { 'parameter'; break }
+        'invalid.*appid|appid.*invalid' { 'image'; break }
+        'invalid.*timewindow|timewindow.*invalid' { 'window'; break }
         'invalid|incorrect|parameter|syntax' { 'arguments'; break }
         'disabled|not enabled' { 'disabled'; break }
         'not found|cannot find|does not exist' { 'missing'; break }
@@ -100,9 +115,7 @@ public static extern uint QueryDosDevice(string drive, System.Text.StringBuilder
 '@
 
 function Read-ConnectionAudit($program, $role, $since) {
-  $device = [Text.StringBuilder]::new(512)
-  if (![Apb.AuditDevice]::QueryDosDevice($program.Substring(0, 2), $device, $device.Capacity)) { throw 'Cannot resolve audit application' }
-  $path = ($device.ToString() + $program.Substring(2)).ToLowerInvariant()
+  $path = Get-AuditPath $program
   if ($path.Contains("'")) { throw 'Unexpected image path' }
   $query = "*[System[Provider[@Name='Microsoft-Windows-Security-Auditing'] and (EventID=5156 or EventID=5157 or EventID=5158) and TimeCreated[@SystemTime >= '$since']]] and *[EventData[Data[@Name='Application']='$path']]"
   $reader = [System.Diagnostics.Eventing.Reader.EventLogReader]::new([System.Diagnostics.Eventing.Reader.EventLogQuery]::new('Security', 'LogName', $query))
