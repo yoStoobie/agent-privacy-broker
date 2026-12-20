@@ -1,6 +1,7 @@
 # Changelog
 
 ## Unreleased
+- [APB-16](changes/APB-16.md) · Verify a bounded synthetic manifest against a pinned ML-DSA-65 test key and fixed policy.
 
 - [APB-15](changes/APB-15.md) · Check both hybrid TLS roles, peer identity and bounded refusal cases without sockets.
 
