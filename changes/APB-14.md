@@ -1,4 +1,4 @@
-# APB-14 · Synthetic vault policy review
+# APB-14 Â· Synthetic vault policy review
 
 [ADR-002 registry contract](../docs/adr/002-vault.md#apb-14--suite-registry-contract-v1) and [approved provider scope](../docs/adr/011-provider-review.md).
 

@@ -9,6 +9,10 @@
 #include <sys/resource.h>
 #endif
 #include <openssl/ssl.h>
+#include <openssl/err.h>
+#ifndef OPENSSL_NO_SOCK
+#error The synthetic provider requires no-sock
+#endif
 #include <openssl/provider.h>
 #include <openssl/x509v3.h>
 
@@ -48,13 +52,13 @@ static void extension(X509 *cert, int nid, const char *value) {
     X509_EXTENSION_free(ext);
 }
 
-static X509 *certificate(EVP_PKEY *key, int id, X509 *ca, EVP_PKEY *issuer) {
+static X509 *certificate(EVP_PKEY *key, int id, int server, X509 *ca, EVP_PKEY *issuer) {
     const char *names[] = {"synthetic.invalid", "client.invalid", "server.invalid"};
     X509 *cert = X509_new();
     CHECK(cert && X509_set_version(cert, 2) && X509_set_pubkey(cert, key));
     CHECK(ASN1_INTEGER_set(X509_get_serialNumber(cert), id + 1));
     CHECK(X509_gmtime_adj(X509_getm_notBefore(cert), -60));
-    CHECK(X509_gmtime_adj(X509_getm_notAfter(cert), 3600));
+    CHECK(X509_gmtime_adj(X509_getm_notAfter(cert), ca ? 3600 : 86400));
     X509_NAME *subject = X509_get_subject_name(cert);
     CHECK(X509_NAME_add_entry_by_txt(subject, "CN", MBSTRING_ASC,
           (const unsigned char *)names[id], -1, -1, 0));
@@ -62,18 +66,18 @@ static X509 *certificate(EVP_PKEY *key, int id, X509 *ca, EVP_PKEY *issuer) {
     extension(cert, NID_basic_constraints, ca ? "critical,CA:FALSE" : "critical,CA:TRUE");
     extension(cert, NID_key_usage, ca ? "critical,digitalSignature" : "critical,keyCertSign");
     if (ca) {
-        extension(cert, NID_ext_key_usage, id == 1 ? "clientAuth" : "serverAuth");
+        extension(cert, NID_ext_key_usage, server ? "serverAuth" : "clientAuth");
         extension(cert, NID_subject_alt_name, id == 1 ? "DNS:client.invalid" : "DNS:server.invalid");
     }
     CHECK(X509_sign(cert, issuer, EVP_sha256()) > 0);
     return cert;
 }
 
-static SSL_CTX *peer(int id, X509 *ca, EVP_PKEY *issuer) {
+static SSL_CTX *peer(int id, int server, X509 *ca, EVP_PKEY *issuer) {
     SSL_CTX *ctx = SSL_CTX_new(TLS_method());
     EVP_PKEY *key = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
     CHECK(ctx && key);
-    X509 *cert = certificate(key, id, ca, issuer);
+    X509 *cert = certificate(key, id, server, ca, issuer);
     CHECK(SSL_CTX_use_certificate(ctx, cert) && SSL_CTX_use_PrivateKey(ctx, key));
     CHECK(X509_STORE_add_cert(SSL_CTX_get_cert_store(ctx), ca));
     CHECK(SSL_CTX_set_min_proto_version(ctx, TLS1_3_VERSION));
@@ -90,42 +94,158 @@ static SSL_CTX *peer(int id, X509 *ca, EVP_PKEY *issuer) {
 
 static size_t sent[2];
 
-static double handshake(SSL_CTX **ctx) {
+enum scenario {
+    NORMAL, REVERSED, WRONG_SERVER, WRONG_CLIENT, EXPIRED_SERVER, EXPIRED_CLIENT,
+    UNTRUSTED_SERVER, UNTRUSTED_CLIENT, NO_CLIENT_CERT, CLASSICAL, OLD_TLS,
+    MALFORMED, OVERSIZED, STALLED
+};
+
+static void check_failure(SSL *s, int side, enum scenario test, int error) {
+    CHECK(error == SSL_ERROR_SSL);
+    int reason = ERR_GET_REASON(ERR_peek_last_error());
+    long verify = SSL_get_verify_result(s);
+    switch (test) {
+    case WRONG_SERVER:
+    case WRONG_CLIENT:
+        CHECK(side == (test == WRONG_CLIENT) && verify == X509_V_ERR_HOSTNAME_MISMATCH);
+        break;
+    case EXPIRED_SERVER:
+    case EXPIRED_CLIENT:
+        CHECK(side == (test == EXPIRED_CLIENT) && verify == X509_V_ERR_CERT_HAS_EXPIRED);
+        break;
+    case UNTRUSTED_SERVER:
+    case UNTRUSTED_CLIENT:
+        CHECK(side == (test == UNTRUSTED_CLIENT) &&
+              (verify == X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY ||
+               verify == X509_V_ERR_SELF_SIGNED_CERT_IN_CHAIN ||
+               verify == X509_V_ERR_UNABLE_TO_VERIFY_LEAF_SIGNATURE));
+        break;
+    case NO_CLIENT_CERT:
+        CHECK(side == 1 && reason == SSL_R_PEER_DID_NOT_RETURN_A_CERTIFICATE);
+        break;
+    case CLASSICAL:
+        CHECK(side == 1 && (reason == SSL_R_NO_SUITABLE_KEY_SHARE || reason == SSL_R_NO_SHARED_GROUPS));
+        break;
+    case OLD_TLS:
+        CHECK(side == 1 && reason == SSL_R_UNSUPPORTED_PROTOCOL);
+        break;
+    case MALFORMED:
+        CHECK(side == 0 && reason == SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC);
+        break;
+    default:
+        CHECK(0);
+    }
+}
+
+static void corrupt_fixture_record(BIO **pipes) {
+    unsigned char flight[16384];
+    int n = BIO_read(pipes[0], flight, sizeof(flight));
+    CHECK(n > 5 && BIO_ctrl_pending(pipes[0]) == 0);
+    int at = 0;
+    while (at + 5 <= n && flight[at] != SSL3_RT_APPLICATION_DATA)
+        at += 5 + 256 * flight[at + 3] + flight[at + 4];
+    CHECK(at + 5 < n && flight[at] == SSL3_RT_APPLICATION_DATA);
+    flight[at + 5] ^= 1;
+    CHECK(BIO_write(pipes[1], flight, n) == n);
+}
+
+static double handshake(SSL_CTX **ctx, enum scenario test, int report) {
     SSL *ends[2] = {SSL_new(ctx[0]), SSL_new(ctx[1])};
     BIO *pipes[2];
-    CHECK(ends[0] && ends[1] && BIO_new_bio_pair(&pipes[0], 0, &pipes[1], 0));
+    CHECK(ends[0] && ends[1] && BIO_new_bio_pair(&pipes[0], 16384, &pipes[1], 16384));
     for (int i = 0; i < 2; i++) {
         SSL_set_bio(ends[i], pipes[i], pipes[i]);
-        CHECK(SSL_set1_host(ends[i], i ? "client.invalid" : "server.invalid"));
+        const char *expected = (i ^ (test == REVERSED)) ? "client.invalid" : "server.invalid";
+        if (test == (i ? WRONG_CLIENT : WRONG_SERVER)) expected = "mismatch.invalid";
+        CHECK(SSL_set1_host(ends[i], expected));
+        if (test == (i ? EXPIRED_CLIENT : EXPIRED_SERVER))
+            X509_VERIFY_PARAM_set_time(SSL_get0_param(ends[i]), time(NULL) + 7200);
+        if (test == (i ? UNTRUSTED_CLIENT : UNTRUSTED_SERVER)) {
+            X509_STORE *empty = X509_STORE_new();
+            CHECK(empty && SSL_set0_verify_cert_store(ends[i], empty));
+        }
     }
     SSL_set_connect_state(ends[0]);
     SSL_set_accept_state(ends[1]);
+    if (test == CLASSICAL || test == OLD_TLS)
+        CHECK(SSL_set1_groups_list(ends[0], "X25519"));
+    if (test == OLD_TLS) {
+        CHECK(SSL_set_min_proto_version(ends[0], TLS1_2_VERSION));
+        CHECK(SSL_set_max_proto_version(ends[0], TLS1_2_VERSION));
+    }
+    if (test == NO_CLIENT_CERT) SSL_certs_clear(ends[0]);
     double start = now_us();
-    for (int round = 0; round < 32; round++) {
+    double deadline = start + 5000000;
+    size_t limit = test == OVERSIZED ? 128 : 262144;
+    int refused = 0;
+    for (int round = 0; round < 32 && !refused; round++) {
         for (int i = 0; i < 2; i++) {
             if (SSL_is_init_finished(ends[i])) continue;
+            double now = test == STALLED && i ? deadline : now_us();
+            if (now >= deadline) {
+                CHECK(test == STALLED && i == 1 && BIO_ctrl_pending(pipes[1]) > 0);
+                refused = 1;
+                break;
+            }
+            ERR_clear_error();
             int rc = SSL_do_handshake(ends[i]);
             if (rc != 1) {
                 int error = SSL_get_error(ends[i], rc);
-                CHECK(error == SSL_ERROR_WANT_READ || error == SSL_ERROR_WANT_WRITE);
+                if (error != SSL_ERROR_WANT_READ && error != SSL_ERROR_WANT_WRITE) {
+                    check_failure(ends[i], i, test, error);
+                    refused = 1;
+                    break;
+                }
             }
+            if (BIO_number_written(pipes[0]) + BIO_number_written(pipes[1]) > limit) {
+                CHECK(test == OVERSIZED && i == 0);
+                refused = 1;
+                break;
+            }
+            if (test == MALFORMED && round == 0 && i == 1) corrupt_fixture_record(pipes);
         }
         if (SSL_is_init_finished(ends[0]) && SSL_is_init_finished(ends[1])) break;
     }
     double elapsed = now_us() - start;
-    for (int i = 0; i < 2; i++) {
-        SSL *s = ends[i];
-        CHECK(SSL_is_init_finished(s) && !SSL_session_reused(s) && SSL_version(s) == TLS1_3_VERSION);
-        CHECK(SSL_get0_peer_certificate(s) && SSL_get_verify_result(s) == X509_V_OK);
-        CHECK(SSL_get0_group_name(s) && strcmp(SSL_get0_group_name(s), "X25519MLKEM768") == 0);
-        size_t bytes = (size_t)BIO_number_written(pipes[i]);
-        CHECK(bytes && bytes < 262144);
-        if (bytes > sent[i]) sent[i] = bytes;
+    CHECK(refused == (test != NORMAL && test != REVERSED));
+    if (!refused) {
+        for (int i = 0; i < 2; i++) {
+            SSL *s = ends[i];
+            CHECK(SSL_is_init_finished(s) && !SSL_session_reused(s) && SSL_version(s) == TLS1_3_VERSION);
+            CHECK(SSL_get0_peer_certificate(s) && SSL_get_verify_result(s) == X509_V_OK);
+            CHECK(SSL_get0_group_name(s) && strcmp(SSL_get0_group_name(s), "X25519MLKEM768") == 0);
+            size_t bytes = (size_t)BIO_number_written(pipes[i]);
+            CHECK(bytes && bytes < limit);
+            if (bytes > sent[i]) sent[i] = bytes;
+            if (report) printf("APB15 reversed=%d role=%s protocol=%s group=%s peer=verified auth=ECDSA-P256-SHA256 bytes=%zu\n",
+                               test == REVERSED, i ? "server" : "client", SSL_get_version(s), SSL_get0_group_name(s), bytes);
+        }
     }
-    CHECK(sent[0] + sent[1] <= 262144);
     SSL_free(ends[0]);
     SSL_free(ends[1]);
+    ERR_clear_error();
+    CHECK(now_us() < deadline);
     return elapsed;
+}
+
+static void tls_checks(SSL_CTX **ctx, X509 *ca, EVP_PKEY *issuer) {
+    double start = now_us();
+    handshake(ctx, NORMAL, 1);
+    SSL_CTX *reverse[2] = {peer(2, 0, ca, issuer), peer(1, 1, ca, issuer)};
+    handshake(reverse, REVERSED, 1);
+    SSL_CTX_free(reverse[0]);
+    SSL_CTX_free(reverse[1]);
+    for (int test = WRONG_SERVER; test <= STALLED; test++) handshake(ctx, (enum scenario)test, 0);
+    OSSL_LIB_CTX *isolated = OSSL_LIB_CTX_new();
+    CHECK(isolated);
+    OSSL_PROVIDER *empty = OSSL_PROVIDER_load(isolated, "null");
+    CHECK(empty && !OSSL_PROVIDER_available(isolated, "default"));
+    CHECK(SSL_CTX_new_ex(isolated, "provider=default", TLS_method()) == NULL);
+    CHECK(OSSL_PROVIDER_unload(empty));
+    OSSL_LIB_CTX_free(isolated);
+    ERR_clear_error();
+    printf("APB15 refused=13 identities=both expiry=both trust=both missing-cert classical tls12 malformed size timeout missing-provider sockets=disabled elapsed_us=%.0f\n",
+           now_us() - start);
 }
 
 static unsigned char message[1024] = "APB synthetic benchmark v1";
@@ -173,9 +293,10 @@ int main(int argc, char **argv) {
     if (tls) {
         EVP_PKEY *issuer = EVP_PKEY_Q_keygen(NULL, NULL, "EC", "P-256");
         CHECK(issuer);
-        X509 *ca = certificate(issuer, 0, NULL, issuer);
-        ctx[0] = peer(1, ca, issuer);
-        ctx[1] = peer(2, ca, issuer);
+        X509 *ca = certificate(issuer, 0, 0, NULL, issuer);
+        ctx[0] = peer(1, 0, ca, issuer);
+        ctx[1] = peer(2, 1, ca, issuer);
+        tls_checks(ctx, ca, issuer);
         X509_free(ca);
         EVP_PKEY_free(issuer);
     } else if (!generate) {
@@ -190,7 +311,7 @@ int main(int argc, char **argv) {
     double samples[100], cold = 0;
     for (int i = -11; i < 100; i++) {
         double elapsed;
-        if (tls) elapsed = handshake(ctx);
+        if (tls) elapsed = handshake(ctx, NORMAL, 0);
         else if (generate) {
             double start = now_us();
             EVP_PKEY *fresh = EVP_PKEY_Q_keygen(NULL, NULL, "ML-DSA-65");
