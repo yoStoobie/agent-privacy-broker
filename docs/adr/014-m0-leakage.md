@@ -25,6 +25,14 @@ A pass covers these representations and observations only. Mixed or repeated enc
 
 Run `node scripts/verify.mjs ticket` for changes to fixtures, schemas or security tests. The full lane also runs the harness. The smoke lane targets startup. Review [evidence and gaps](../../changes/APB-8.md) before accepting the form exception and the list of transformations. Future audit, client and adapter paths will need their own tests.
 
+## M1 audit and leakage addendum · APB-12
+
+The owner chose seven days for synthetic audit metadata. Use UTC Unix milliseconds. At age 604,800,000 ms an event expires. Purge on open and before every read and insert in an immediate transaction. A clock reading earlier than a retained event or a failed clock read denies access. A forward jump can expire events early. Cleanup runs on access, with no background service.
+
+Keep the strict audit table separate from the exact authenticated vault schema in [ADR-002](002-vault.md). The synthetic verifier records generated event and operation IDs, time, an opaque record ID and a fixed decision/status pair. No external client or registered destination exists in this path, so those columns remain null. Do not accept event bodies, raw errors, query strings or caller-defined fields. Audit metadata can reveal timing and correlation. It is neither authenticated history nor proof of completeness. A vault commit and its audit insertion are separate operations. Deletion is logical. Journals, backups and other residual copies may survive.
+
+The verifier uses memory, with a disposable file-backed audit in tests. The [M1 map](../../changes/APB-12.md) distinguishes captured files and process streams from seeded detector controls. Keep native notification history, memory dumps, OS caches and unaudited representations out of the evidence claim.
+
 ## Rollback
 
 Revert APB-8 together with the CI and verification changes. Keep the M0 gate open until equivalent evidence exists.

@@ -1,3 +1,4 @@
+mod audit;
 mod crypto;
 #[cfg(apb_hosted)]
 mod native;
@@ -52,10 +53,12 @@ fn main() -> Result<()> {
         storage::initialize(&mut db, root, 1)
     })?;
     let id = random()?;
+    let mut history = audit::Audit::open(Connection::open_in_memory()?, audit::now)?;
     session.owner_activity(&epoch, Instant::now())?;
     session.access(&epoch, Instant::now(), |root| {
         storage::write(&mut db, root, 1, id, 0, b"SYNTHETIC-PROBE")
     })?;
+    history.record(id, audit::Outcome::Completed)?;
     let mut backup = Connection::open_in_memory()?;
     session.access(&epoch, Instant::now(), |root| {
         storage::migrate(&mut db, root, &mut backup)
@@ -63,6 +66,10 @@ fn main() -> Result<()> {
     session.access(&epoch, Instant::now(), |root| storage::verify(&db, root))?;
     session.lock();
     if session.access(&epoch, Instant::now(), |_| Ok(())).is_ok() {
+        return Err(Denied);
+    }
+    history.record(id, audit::Outcome::Denied)?;
+    if history.count()? != 2 {
         return Err(Denied);
     }
     println!("synthetic provider and migration checks passed");
