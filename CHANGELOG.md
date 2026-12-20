@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-13](changes/APB-13.md) · Proposed an isolated provider evaluation and offline benchmark plan for synthetic M1A fixtures.
+
 - [APB-12](changes/APB-12.md) · Added seven-day synthetic audit retention, transformed leakage checks and process-exit recovery tests.
 
 - [APB-11](changes/APB-11.md) · Added locked setup and vault guidance, an empty chat queue, accessible lock descriptions and a hosted Windows synthetic owner form check.
