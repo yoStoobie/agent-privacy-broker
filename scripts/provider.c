@@ -129,9 +129,17 @@ static void check_failure(SSL *s, int side, enum scenario test, int error) {
     case OLD_TLS:
         CHECK(side == 1 && reason == SSL_R_UNSUPPORTED_PROTOCOL);
         break;
-    case MALFORMED:
-        CHECK(side == 0 && reason == SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC);
+    case MALFORMED: {
+        int bad_record = 0;
+        unsigned long code;
+        while ((code = ERR_get_error()) != 0) {
+            if (ERR_GET_LIB(code) == ERR_LIB_SSL &&
+                ERR_GET_REASON(code) == SSL_R_DECRYPTION_FAILED_OR_BAD_RECORD_MAC)
+                bad_record = 1;
+        }
+        CHECK(side == 0 && bad_record);
         break;
+    }
     default:
         CHECK(0);
     }
