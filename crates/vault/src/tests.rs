@@ -160,9 +160,7 @@ impl Files {
                 } else {
                     fs::read(path).map_err(|_| Denied)?
                 };
-            for value in values {
-                assert!(!contains(&bytes, value));
-            }
+            scan_bytes(&bytes, values);
         }
         Ok(())
     }
@@ -188,6 +186,147 @@ impl Drop for Files {
 
 fn contains(bytes: &[u8], value: &[u8]) -> bool {
     bytes.windows(value.len()).any(|w| w == value)
+}
+
+fn representations(value: &[u8]) -> Vec<Vec<u8>> {
+    let hex = |prefix: &str| {
+        value
+            .iter()
+            .map(|byte| format!("{prefix}{byte:02x}"))
+            .collect::<String>()
+            .into_bytes()
+    };
+    vec![
+        value.to_vec(),
+        value.to_ascii_lowercase(),
+        value.to_ascii_uppercase(),
+        value.iter().copied().rev().collect(),
+        value.iter().flat_map(|byte| [*byte, 0]).collect(),
+        hex(""),
+        hex("").to_ascii_uppercase(),
+        hex("%"),
+        hex("%").to_ascii_uppercase(),
+    ]
+}
+
+fn scan_bytes(bytes: &[u8], values: &[&[u8]]) {
+    for value in values {
+        assert!(!leaks(bytes, value), "unexpected canary representation");
+    }
+}
+
+fn leaks(bytes: &[u8], value: &[u8]) -> bool {
+    representations(value)
+        .iter()
+        .any(|needle| contains(bytes, needle))
+}
+
+#[test]
+fn transformed_controls_and_retained_audit_files() -> Result<()> {
+    let value = marker()?;
+    let files = Files::new()?;
+    let db = files.open("vault", true)?;
+    db.pragma_update(None, "journal_mode", "WAL")?;
+    let clock = std::cell::Cell::new(1);
+    let mut audit = crate::audit::Audit::open(db, || Ok(clock.get()))?;
+    audit.record(random()?, crate::audit::Outcome::Denied)?;
+    for needle in representations(&value) {
+        let mut positive = b"prefix".to_vec();
+        positive.extend(&needle);
+        positive.extend(b"suffix");
+        assert!(leaks(&positive, &value));
+    }
+    let writer = files.open("vault", false)?;
+    assert!(writer
+        .execute(
+            "UPDATE audit SET status=?1",
+            [std::str::from_utf8(&value).map_err(|_| Denied)?]
+        )
+        .is_err());
+    drop(writer);
+    files.scan(&[&value])?;
+    clock.set(604_800_001);
+    assert_eq!(audit.count()?, 0);
+    files.scan(&[&value])?;
+    drop(audit);
+    files.scan(&[&value])
+}
+
+#[test]
+fn process_exit_around_commit() -> Result<()> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    if let Ok(phase) = std::env::var("APB_TEST_EXIT_PHASE") {
+        let mut input = std::io::stdin().lock();
+        let mut length = [0; 4];
+        input.read_exact(&mut length).map_err(|_| Denied)?;
+        let len = u32::from_be_bytes(length);
+        if !(1..=1024).contains(&len) || !matches!(phase.as_str(), "before" | "after") {
+            return Err(Denied);
+        }
+        let mut head = vec![0; len as usize];
+        input.read_exact(&mut head).map_err(|_| Denied)?;
+        let mut output = fs::File::create_new("vault").map_err(|_| Denied)?;
+        std::io::copy(&mut input.take(1_048_576), &mut output).map_err(|_| Denied)?;
+        drop(output);
+        let mut db = Connection::open_with_flags("vault", OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+        configure(&db)?;
+        let tx = db.transaction_with_behavior(TransactionBehavior::Immediate)?;
+        assert_eq!(tx.execute("DELETE FROM records", [])?, 1);
+        assert_eq!(tx.execute("UPDATE head SET data=?1", [head])?, 1);
+        if phase == "after" {
+            tx.commit()?;
+        }
+        std::process::exit(73);
+    }
+    for phase in ["before", "after"] {
+        let files = Files::new()?;
+        let mut db = files.open("copy", true)?;
+        let key = root()?;
+        let value = marker()?;
+        initialize(&mut db, &key, 2)?;
+        write(&mut db, &key, 1, random()?, 0, &value)?;
+        let tx = db.transaction()?;
+        let mut index = Index::load(&tx, &key)?;
+        index.records.clear();
+        index.generation = advance(index.generation)?;
+        index.persist(&tx, &key)?;
+        let next = manifest(&tx)?;
+        tx.rollback()?;
+        drop(db);
+        let mut child = Command::new(std::env::current_exe().map_err(|_| Denied)?)
+            .args([
+                "--exact",
+                "storage::tests::process_exit_around_commit",
+                "--nocapture",
+            ])
+            .current_dir(&files.0)
+            .env("APB_TEST_EXIT_PHASE", phase)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|_| Denied)?;
+        let mut pipe = child.stdin.take().ok_or(Denied)?;
+        pipe.write_all(&(next.len() as u32).to_be_bytes())
+            .map_err(|_| Denied)?;
+        pipe.write_all(&next).map_err(|_| Denied)?;
+        let mut source = fs::File::open(files.0.join("copy")).map_err(|_| Denied)?;
+        std::io::copy(&mut source, &mut pipe).map_err(|_| Denied)?;
+        drop(pipe);
+        let result = child.wait_with_output().map_err(|_| Denied)?;
+        assert_eq!(result.status.code(), Some(73));
+        scan_bytes(&result.stdout, &[&value, &key.key[..]]);
+        scan_bytes(&result.stderr, &[&value, &key.key[..]]);
+        assert!(result.stderr.is_empty());
+        files.scan(&[&value, &key.key[..]])?;
+        let db = files.open("vault", false)?;
+        let recovered = Index::load(&db, &key)?;
+        assert_eq!(recovered.generation, if phase == "before" { 2 } else { 3 });
+        assert_eq!(recovered.records.is_empty(), phase == "after");
+        files.scan(&[&value, &key.key[..]])?;
+    }
+    Ok(())
 }
 
 #[test]

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-12](changes/APB-12.md) · Added seven-day synthetic audit retention, transformed leakage checks and process-exit recovery tests.
+
 - [APB-11](changes/APB-11.md) · Added locked setup and vault guidance, an empty chat queue, accessible lock descriptions and a hosted Windows synthetic owner form check.
 
 - [APB-10](changes/APB-10.md) · Added synthetic session expiry, authenticated edits and deletion, and hosted platform checks. Owner entry remains disabled.

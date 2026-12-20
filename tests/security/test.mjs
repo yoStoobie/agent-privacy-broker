@@ -23,6 +23,8 @@ function transforms(value) {
   const bytes = Buffer.from(value)
   return {
     raw: value,
+    utf16: Buffer.from(value, 'utf16le').toString('latin1'),
+    escaped: [...value].map(c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0')).join(''),
     lower: value.toLowerCase(),
     base64: base64Parts(value),
     hex: bytes.toString('hex'),
@@ -70,11 +72,18 @@ function record(sources, name, res) {
 
 function controls() {
   const canary = 'SYNTHETIC-FIXTURE-' + randomUUID()
-  const clean = { body: '{"state":"denied"}', headers: '["Content-Type","application/json"]', log: 'denied', stdout: 'succeeded', stderr: '', error: 'failed', stack: 'at send' }
+  const clean = {
+    body: '{"state":"denied"}', headers: '["Content-Type","application/json"]', log: 'denied',
+    stdout: 'succeeded', stderr: '', error: 'failed', stack: 'at send',
+    notification: 'Vault locked', announcement: 'Setup required', crash: 'Process stopped',
+    audit: '{"decision":"deny","status":"denied"}', temp: 'empty', journal: 'empty'
+  }
   assert.deepEqual(scan(clean, [canary]), [])
   assert.doesNotThrow(() => assertClean(clean, [canary]))
   const seeds = {
     raw: canary,
+    utf16: [...canary].join('\0') + '\0',
+    escaped: [...Buffer.from(canary)].map(byte => '\\u00' + byte.toString(16)).join(''),
     lower: canary.toLowerCase(),
     upper: canary.toUpperCase(),
     base64: Buffer.from(canary).toString('base64'),

@@ -110,6 +110,18 @@ describe('desktop preview', () => {
     }
   })
 
+  it('limits live announcements to the fixed preview status in every section', () => {
+    const { container } = render(<App />)
+    for (const view of views) {
+      fireEvent.click(screen.getByRole('button', { name: view.label }))
+      const live = container.querySelectorAll('[aria-live], [role="alert"], [role="status"], [role="log"]')
+      expect(live.length).toBe(1)
+      expect(live[0].textContent === 'Synthetic data').toBe(true)
+      expect(live[0].querySelectorAll('[aria-label], [aria-labelledby], [aria-describedby], [title]').length).toBe(0)
+      expect(live[0].matches('[aria-label], [aria-labelledby], [aria-describedby], [title]')).toBe(false)
+    }
+  })
+
   it('allows only the local filter and has no free text or external references', () => {
     const { container } = render(<App />)
     for (const view of views) {
