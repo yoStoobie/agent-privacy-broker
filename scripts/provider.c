@@ -1,3 +1,4 @@
+#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -282,6 +283,87 @@ static double manifest(EVP_PKEY *key, int sign) {
     return elapsed;
 }
 
+enum { MANIFEST_BYTES = 43, SIGNATURE_BYTES = 3309, EXPIRES = 1700000100 };
+
+static const unsigned char canonical[MANIFEST_BYTES] = {
+    0x41, 0x50, 0x42, 0x4d, 1, 1, 1, 0x65, 0x53, 0xf1, 0x64,
+    0xb6, 0x4b, 0x14, 0x29, 0xd2, 0xb5, 0x23, 0xcc, 0x6f, 0x54, 0x78, 0x75,
+    0x5e, 0xbe, 0x3b, 0xf1, 0x56, 0xab, 0x0b, 0x36, 0xc8, 0xe4, 0x87, 0x17,
+    0x05, 0x1b, 0x86, 0x84, 0xe1, 0x18, 0x33, 0x7f
+};
+
+static const char fixture_domain[] = "apb.synthetic.manifest.v1";
+
+static void sign_fixture(EVP_PKEY *key, const unsigned char *bytes, const char *domain,
+                         unsigned char *sig) {
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_octet_string("context-string", (void *)domain, strlen(domain)),
+        OSSL_PARAM_END
+    };
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    size_t size = SIGNATURE_BYTES;
+    CHECK(ctx && EVP_PKEY_is_a(key, "ML-DSA-65"));
+    CHECK(EVP_DigestSignInit_ex(ctx, NULL, NULL, NULL, "provider=default", key, params) == 1);
+    CHECK(EVP_DigestSign(ctx, sig, &size, bytes, MANIFEST_BYTES) == 1 && size == SIGNATURE_BYTES);
+    EVP_MD_CTX_free(ctx);
+}
+
+static int verify_fixture(EVP_PKEY *pin, const unsigned char *bytes, size_t length,
+                          const unsigned char *sig, size_t siglen, uint64_t now) {
+    if (length != sizeof(canonical) || siglen != SIGNATURE_BYTES ||
+        memcmp(bytes, canonical, sizeof(canonical)) != 0 || now >= EXPIRES ||
+        !EVP_PKEY_is_a(pin, "ML-DSA-65")) return 0;
+    OSSL_PARAM params[] = {
+        OSSL_PARAM_octet_string("context-string", (void *)fixture_domain, sizeof(fixture_domain) - 1),
+        OSSL_PARAM_END
+    };
+    EVP_MD_CTX *ctx = EVP_MD_CTX_new();
+    CHECK(ctx && EVP_DigestVerifyInit_ex(ctx, NULL, NULL, NULL, "provider=default", pin, params) == 1);
+    int verified = EVP_DigestVerify(ctx, sig, siglen, bytes, length);
+    EVP_MD_CTX_free(ctx);
+    CHECK(verified == 0 || verified == 1);
+    return verified;
+}
+
+static void manifest_checks(EVP_PKEY *key, EVP_PKEY *pin) {
+    static const unsigned char artifact[] = "APB-M1A-SYNTHETIC-ARTIFACT-V1";
+    unsigned char bytes[MANIFEST_BYTES + 1] = {'A', 'P', 'B', 'M', 1, 1, 1};
+    unsigned char sig[SIGNATURE_BYTES + 1] = {0};
+    size_t digest_len = 0;
+    for (int i = 0; i < 4; i++) bytes[7 + i] = (unsigned char)(EXPIRES >> (24 - 8 * i));
+    CHECK(EVP_Q_digest(NULL, "SHA256", "provider=default", artifact, sizeof(artifact) - 1,
+                       bytes + 11, &digest_len) && digest_len == 32);
+    CHECK(memcmp(bytes, canonical, MANIFEST_BYTES) == 0);
+    sign_fixture(key, bytes, fixture_domain, sig);
+    CHECK(verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES - 1));
+    CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES));
+    CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES + 1));
+    for (int delta = -1; delta <= 1; delta += 2) {
+        CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES + delta, sig, SIGNATURE_BYTES, EXPIRES - 1));
+        CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES + delta, EXPIRES - 1));
+    }
+    sig[0] ^= 1;
+    CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES - 1));
+    sign_fixture(key, bytes, "apb.synthetic.bench.v1", sig);
+    CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES - 1));
+    EVP_PKEY *wrong = EVP_PKEY_Q_keygen(NULL, NULL, "ML-DSA-65");
+    CHECK(wrong && EVP_PKEY_eq(wrong, pin) == 0);
+    sign_fixture(wrong, bytes, fixture_domain, sig);
+    EVP_PKEY_free(wrong);
+    CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES - 1));
+    static const unsigned char mutations[][2] = {
+        {0, 0}, {4, 0}, {4, 2}, {5, 255}, {6, 2}, {10, 0}, {11, 0}
+    };
+    for (size_t i = 0; i < sizeof(mutations) / sizeof(mutations[0]); i++) {
+        unsigned int at = mutations[i][0];
+        bytes[at] = mutations[i][1];
+        sign_fixture(key, bytes, fixture_domain, sig);
+        CHECK(!verify_fixture(pin, bytes, MANIFEST_BYTES, sig, SIGNATURE_BYTES, EXPIRES - 1));
+        bytes[at] = canonical[at];
+    }
+    puts("APB16 fixture=APBM-v1 ML-DSA-65 canonical=pass expiry=pass bounds=pass signature=pass context=pass key=pass policy=pass");
+}
+
 static int compare(const void *left, const void *right) {
     double a = *(const double *)left, b = *(const double *)right;
     return (a > b) - (a < b);
@@ -334,6 +416,7 @@ int main(int argc, char **argv) {
         if (i == -11) cold = elapsed;
         if (i >= 0) samples[i] = elapsed;
     }
+    if (sign) manifest_checks(key, pub);
     qsort(samples, 100, sizeof(double), compare);
     double peak = peak_mib();
     CHECK(peak > 0 && peak <= 512);
