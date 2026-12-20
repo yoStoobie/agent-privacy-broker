@@ -1,8 +1,8 @@
 # ADR-011 · M1A provider review
 
-**Approved for synthetic qualification · 2026-12-20 UTC · APB-13 · owner decision recorded**
+**Qualified for synthetic evaluation · 2026-12-20 UTC · APB-13 · owner decision recorded**
 
-Keep the M1 vault unchanged. Evaluate one isolated OpenSSL 3.5.10 test executable for two independent fixtures. Its source and upstream builds support further evaluation. **Neither fixture has qualified on APB.** Keep APB-14 gated until qualification passes.
+Keep the M1 vault unchanged. Evaluate one isolated OpenSSL 3.5.10 test executable for two independent fixtures. Its source and upstream builds support further evaluation. The [hosted results](#native-measurements--2026-12-20-utc) support the approved synthetic scope. APB-15 and APB-16 retain their own acceptance gates.
 
 ## Decision record
 
@@ -59,9 +59,9 @@ The owner approved all five rows in chat, including disposable qualification, th
 
 ## Native evidence
 
-The [M1 run](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50566667585) passed full and smoke on all three preview platforms, including 16 vault and 10 desktop tests. Upstream jobs below use the release commit with different configurations. No APB candidate build, vector run, interoperability result or benchmark exists on any target.
+The [M1 run](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50566667585) passed full and smoke on all three preview platforms, including 16 vault and 10 desktop tests. Upstream jobs below use the release commit with different configurations. These were the initial feasibility checks before the APB runs below.
 
-| APB target | Upstream feasibility | Evidence still required |
+| APB target | Upstream feasibility | Qualification plan at intake |
 |---|---|---|
 | Windows 2025 | [AMD64 shared build](https://github.com/openssl/openssl/actions/runs/46667687201/job/142714047304) passed | Pin MSVC, SDK, nmake, Perl and NASM. Verify isolated static build and absence of system DLL substitution. |
 | macOS 15 | [No-shared build](https://github.com/openssl/openssl/actions/runs/46667687315/job/142714048059) passed | Record SDK, Apple Clang, architecture and linked libraries. Test Intel and arm64 separately before claiming both. |
@@ -75,6 +75,42 @@ The [M1 run](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/5056
 4. For each operation record one cold sample, ten warmups and 100 serial timed trials using a monotonic clock. Report nearest-rank p50/p95/p99 in microseconds and peak process RSS or Windows working set in MiB per isolated operation. Record failures separately. Keep the existing M1 Argon2id 20-sample baseline separate. Compare only like hosts and configurations.
 5. Proposed safety caps are 5 seconds per operation, 256 KiB total handshake bytes, 512 MiB per process and 10 minutes per fixture. Abort and report any breach, verification error or unexpected acceptance. These are stop limits, not measured performance targets. Same-library peers demonstrate a self-test only. Require an independently reviewed peer or external reference vectors before broader interoperability claims.
 
+## Native measurements · 2026-12-20 UTC
+
+[Provider run 50575146012](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50575146012) on [APB-13 c856dd5](https://github.com/yoStoobie/agent-privacy-broker/commit/c856dd549604d4bf074e7a7e12761f7feca7a4da) passed all four jobs. Each ran eight upstream EVP files covering ML-KEM-768 key generation, encapsulation and decapsulation, ML-DSA key generation, signing and verification, and two ML-DSA-65 Wycheproof suites. The executable verified TLS 1.3, X25519MLKEM768 and mutual peer authentication on both ends of every in-memory exchange. Maximum observed client and server writes were 2,286 and 2,212 bytes respectively. ML-DSA-65 public keys measured 1,952 bytes and signatures 3,309 bytes.
+
+Each row covers a separate process. First operation, ten warmups, then 100 serial samples. Latency in microseconds. Peak is process high-water memory in MiB and may include launcher overhead on Linux. Compare configurations only within like environments. None of these measurements estimates incremental library memory.
+
+| Host | Operation | First | p50 | p95 | p99 | Peak MiB |
+|---|---|---:|---:|---:|---:|---:|
+| [Ubuntu 24.04 x64](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50575146012/job/156055736924) | tls | 5228.72 | 4867.52 | 5066.36 | 5260.40 | 93.75 |
+| Ubuntu 24.04 x64 | keygen | 1215.11 | 176.01 | 191.44 | 198.29 | 95.46 |
+| Ubuntu 24.04 x64 | sign | 949.19 | 656.15 | 2054.33 | 3474.00 | 95.59 |
+| Ubuntu 24.04 x64 | verify | 182.17 | 180.09 | 190.28 | 209.44 | 95.59 |
+| [macOS 15 arm64](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50575146012/job/156055737017) | tls | 3867.00 | 3927.00 | 7934.00 | 9795.00 | 6.44 |
+| macOS 15 arm64 | keygen | 1824.00 | 164.00 | 448.00 | 481.00 | 4.22 |
+| macOS 15 arm64 | sign | 2102.00 | 720.00 | 2301.00 | 3552.00 | 4.56 |
+| macOS 15 arm64 | verify | 162.00 | 151.00 | 223.00 | 501.00 | 4.22 |
+| [macOS 15 Intel](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50575146012/job/156055736946) | tls | 9007.00 | 7007.00 | 8229.00 | 8573.00 | 5.00 |
+| macOS 15 Intel | keygen | 2082.00 | 239.00 | 257.00 | 263.00 | 2.57 |
+| macOS 15 Intel | sign | 614.00 | 831.00 | 2394.00 | 3459.00 | 2.85 |
+| macOS 15 Intel | verify | 244.00 | 229.00 | 328.00 | 391.00 | 2.85 |
+| [Windows 2025 x64](https://github.com/yoStoobie/agent-privacy-broker/actions/runs/50575146012/job/156055736709) | tls | 7288.40 | 6666.60 | 7187.20 | 8648.00 | 9.93 |
+| Windows 2025 x64 | keygen | 3213.70 | 250.30 | 282.80 | 288.40 | 7.52 |
+| Windows 2025 x64 | sign | 687.00 | 1005.90 | 2439.60 | 3181.50 | 7.75 |
+| Windows 2025 x64 | verify | 263.10 | 257.30 | 282.70 | 304.50 | 7.75 |
+
+| Hosted image | Toolchain | Perl and Test::More |
+|---|---|---|
+| ubuntu24 20261129.29.1 | GCC 13.3.0-6ubuntu2~24.04.1, Make 4.3 | 5.38.2 / 1.302194 |
+| macos15 arm64 20261215.0602.1 | Apple Clang 17.0.0 (1700.0.13.5), SDK 15.5, Make 3.81 | 5.44.0 / 1.302219 |
+| macos15 Intel 20261215.0925.1 | Same Clang, SDK and Make as arm64 | 5.44.0 / 1.302219 |
+| win25-vs2026 20261213.340.1 | MSVC 14.52.37025, SDK 10.0.26100.0, nmake | 5.42.0 / 1.302214 |
+
+OSV Ubuntu 24.04 LTS query for gcc-13 flagged [USN-9787-1](https://ubuntu.com/security/notices/USN-9787-1) and CVE-2026-102010, 114690, 114691, 115455, 115456 and 125709 in libstdc++. This C benchmark links only libc and the system loader on Ubuntu. No affected C++ API is used. The exception covers hosted tools only. No comprehensive advisory coverage for MSVC, Apple Clang, system Perl or SDKs is implied.
+
+The provider is qualified for the approved synthetic evaluation scope. The two endpoints used fixed roles with both roles exercised together. Independent implementations, reversed identities, durable trust binding, failure matrices and policy integration remain later gates. No release signing, remote transport, product-wide security or production readiness claim.
+
 ## Rollback
 
-Decline or defer either use independently. Leave both fixtures disabled, preserve M1 data and dependencies unchanged, and keep APB-14 and M2 gated. Reopen review on changes to inputs, standards or advisory status. See the [review map](../../changes/APB-13.md).
+If qualification is withdrawn, defer either use independently. Leave both fixtures disabled, preserve M1 data and dependencies unchanged, and keep APB-14 and M2 gated. Reopen review on changes to inputs, standards or advisory status. See the [review map](../../changes/APB-13.md).
