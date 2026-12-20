@@ -63,7 +63,7 @@ Require explicit acknowledgement of permanent loss risk before enrollment. After
 
 Before storage implementation resolve canonical widths, vectors, index and record limits and benchmark resource ceilings. Runtime parameters require per-platform measurements. Changes to the reviewed design or provider scope reopen review. APB-9 may use an isolated synthetic store double in tests only. Prove exclusion from normal builds, with no runtime selector, fallback or user store access. Repeat missing, replaced, denied, timeout and lock race cases on real stores in APB-10.
 
-## APB-14 · Suite registry contract v1
+## APB-14 Â· Suite registry contract v1
 
 Proposed for synthetic review. The [registry](../../crates/vault/src/crypto.rs) is closed. The trusted operation selects one row. No database value, caller, configuration or agent selects an algorithm. An allowed prefix is only a framing check. Authenticate the complete expected header and context before accepting plaintext.
 

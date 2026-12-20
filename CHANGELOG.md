@@ -2,7 +2,9 @@
 
 ## Unreleased
 
-- [APB-14](changes/APB-14.md) � Bound synthetic vault operations to a closed suite registry and single-use sealing keys while preserving M1 framing.
+- [APB-15](changes/APB-15.md) · Check both hybrid TLS roles, peer identity and bounded refusal cases without sockets.
+
+- [APB-14](changes/APB-14.md) · Bound synthetic vault operations to a closed suite registry and single-use sealing keys while preserving M1 framing.
 
 - [APB-13](changes/APB-13.md) · Proposed an isolated provider evaluation and offline benchmark plan for synthetic M1A fixtures.
 
