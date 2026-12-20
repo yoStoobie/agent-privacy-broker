@@ -46,16 +46,95 @@ pub fn password_key(password: &[u8], salt: &Id) -> Result<Key> {
     )
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum Purpose {
+    Wrap,
+    Index,
+    Record,
+}
+
+impl Purpose {
+    fn suite(self) -> [u8; 3] {
+        match self {
+            Self::Wrap => [1, 1, 1],
+            Self::Index => [1, 1, 2],
+            Self::Record => [1, 1, 3],
+        }
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
 pub struct Header {
-    pub purpose: u8,
+    pub purpose: Purpose,
     pub vault: Id,
     pub key: Id,
     pub generation: u64,
 }
 
+pub struct KeyHandle {
+    expected: Header,
+    material: Key,
+}
+
+impl KeyHandle {
+    fn bind(expected: Header, material: Key) -> Result<Self> {
+        if expected.generation == 0
+            || (expected.purpose == Purpose::Wrap && expected.generation != 1)
+        {
+            return Err(Denied);
+        }
+        Ok(Self { expected, material })
+    }
+}
+
+pub struct SealKey(KeyHandle);
+
+impl SealKey {
+    pub fn fresh_record(header: Header) -> Result<Self> {
+        if header.purpose != Purpose::Record {
+            return Err(Denied);
+        }
+        Ok(Self(KeyHandle::bind(header, fresh_key()?)?))
+    }
+
+    pub fn matches(&self, existing: &KeyHandle) -> bool {
+        self.0.same_material(existing)
+    }
+}
+
+impl KeyHandle {
+    pub fn restore_record(header: Header, bytes: &[u8]) -> Result<Self> {
+        if header.purpose != Purpose::Record || bytes.len() != 32 {
+            return Err(Denied);
+        }
+        let mut key = Key::default();
+        key.copy_from_slice(bytes);
+        Self::bind(header, key)
+    }
+
+    pub fn append_record(&self, expected: Header, index: &mut Zeroizing<Vec<u8>>) -> Result<()> {
+        if expected != self.expected || expected.purpose != Purpose::Record {
+            return Err(Denied);
+        }
+        index.extend_from_slice(&self.material[..]);
+        Ok(())
+    }
+
+    pub fn same_material(&self, other: &Self) -> bool {
+        self.material == other.material
+    }
+}
+
 impl Header {
+    fn admit(&self, blob: &[u8]) -> Result<()> {
+        if !blob.starts_with(&self.purpose.suite()) {
+            return Err(Denied);
+        }
+        Ok(())
+    }
+
     fn prefix(&self) -> Vec<u8> {
-        let mut out = vec![1, 1, self.purpose];
+        let mut out = self.purpose.suite().to_vec();
         out.extend(self.vault);
         out.extend(self.key);
         out.extend(self.generation.to_be_bytes());
@@ -69,29 +148,60 @@ impl Header {
         out
     }
 
-    pub fn index_key(&self, root: &Root, salt: &[u8]) -> Result<Key> {
+    fn index_key(&self, root: &Root, salt: &[u8]) -> Result<KeyHandle> {
+        if self.purpose != Purpose::Index || self.vault != root.vault || salt.len() != 32 {
+            return Err(Denied);
+        }
         let mut key = Key::default();
         let mut info = self.prefix();
         info.extend(root.id);
         Hkdf::<Sha256>::new(Some(salt), &root.key[..])
             .expand(&info, key.as_mut())
             .map_err(|_| Denied)?;
-        Ok(key)
+        KeyHandle::bind(*self, key)
     }
 
-    pub fn seal(&self, key: &Key, context: &[u8], msg: &[u8]) -> Result<Vec<u8>> {
+    pub fn seal_index(&self, root: &Root, schema: u8, data: &[u8]) -> Result<Vec<u8>> {
+        if !matches!(schema, 1 | 2) {
+            return Err(Denied);
+        }
+        let mut prefix = random::<32>()?.to_vec();
+        let key = SealKey(self.index_key(root, &prefix)?);
+        prefix.push(schema);
+        let context = [root.id.as_slice(), &prefix].concat();
+        prefix.extend(self.seal(key, &context, data)?.0);
+        Ok(prefix)
+    }
+
+    pub fn open_index(&self, root: &Root, blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        let sealed = blob.get(33..).ok_or(Denied)?;
+        self.admit(sealed)?;
+        let key = self.index_key(root, &blob[..32])?;
+        let context = [root.id.as_slice(), &blob[..33]].concat();
+        self.open(&key, &context, sealed)
+    }
+
+    pub fn seal(&self, key: SealKey, context: &[u8], msg: &[u8]) -> Result<(Vec<u8>, KeyHandle)> {
+        let SealKey(key) = key;
+        if key.expected != *self {
+            return Err(Denied);
+        }
         let nonce = random()?;
         let mut out = self.bytes(nonce, (msg.len() + 16).try_into().map_err(|_| Denied)?);
         let aad = [out.as_slice(), context].concat();
-        let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| Denied)?;
+        let cipher = Aes256Gcm::new_from_slice(&key.material[..]).map_err(|_| Denied)?;
         let encrypted = cipher
             .encrypt(&nonce.into(), Payload { msg, aad: &aad })
             .map_err(|_| Denied)?;
         out.extend(encrypted);
-        Ok(out)
+        Ok((out, key))
     }
 
-    pub fn open(&self, key: &Key, context: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+    pub fn open(&self, key: &KeyHandle, context: &[u8], blob: &[u8]) -> Result<Zeroizing<Vec<u8>>> {
+        self.admit(blob)?;
+        if key.expected != *self {
+            return Err(Denied);
+        }
         let msg = blob.get(HEADER..).ok_or(Denied)?;
         let nonce: [u8; 12] = blob[43..55].try_into().map_err(|_| Denied)?;
         if msg.len() < 16
@@ -100,7 +210,7 @@ impl Header {
             return Err(Denied);
         }
         let aad = [&blob[..HEADER], context].concat();
-        let cipher = Aes256Gcm::new_from_slice(&key[..]).map_err(|_| Denied)?;
+        let cipher = Aes256Gcm::new_from_slice(&key.material[..]).map_err(|_| Denied)?;
         cipher
             .decrypt(&nonce.into(), Payload { msg, aad: &aad })
             .map(Zeroizing::new)
@@ -139,7 +249,7 @@ impl Envelope {
         let blob = &bytes[62..];
         let item = Self {
             header: Header {
-                purpose: 1,
+                purpose: Purpose::Wrap,
                 vault: blob[3..19].try_into().map_err(|_| Denied)?,
                 key: blob[19..35].try_into().map_err(|_| Denied)?,
                 generation: 1,
@@ -150,6 +260,7 @@ impl Envelope {
             profile: PROFILE,
             blob: blob.to_vec(),
         };
+        item.header.admit(blob)?;
         if item.context() != bytes[..62] || item.header.prefix() != blob[..43] {
             return Err(Denied);
         }
@@ -170,7 +281,7 @@ impl Envelope {
     pub fn create(binding: Id, password: &[u8]) -> Result<Self> {
         let mut item = Self {
             header: Header {
-                purpose: 1,
+                purpose: Purpose::Wrap,
                 vault: random()?,
                 key: random()?,
                 generation: 1,
@@ -181,14 +292,18 @@ impl Envelope {
             profile: PROFILE,
             blob: Vec::new(),
         };
-        let key = password_key(password, &item.salt)?;
-        item.blob = item.header.seal(&key, &item.context(), &fresh_key()?[..])?;
+        let key = SealKey(KeyHandle::bind(
+            item.header,
+            password_key(password, &item.salt)?,
+        )?);
+        item.blob = item.header.seal(key, &item.context(), &fresh_key()?[..])?.0;
         Ok(item)
     }
 
     pub fn unlock(&self, binding: Id, password: &[u8]) -> Result<Root> {
+        self.header.admit(&self.blob)?;
         if self.binding != binding
-            || self.header.purpose != 1
+            || self.header.purpose != Purpose::Wrap
             || self.header.generation != 1
             || self.profile != PROFILE
             || self.blob.len() != HEADER + 48
@@ -196,7 +311,7 @@ impl Envelope {
         {
             return Err(Denied);
         }
-        let wrapping = password_key(password, &self.salt)?;
+        let wrapping = KeyHandle::bind(self.header, password_key(password, &self.salt)?)?;
         let plain = self.header.open(&wrapping, &self.context(), &self.blob)?;
         let mut key = Key::default();
         key.copy_from_slice(&plain);
@@ -234,7 +349,7 @@ pub fn vectors() -> Result<()> {
         .map_err(|_| Denied)?;
     let key = derive(&ctx, &[1; 32], &[2; 16], 32)?;
     let header = Header {
-        purpose: 1,
+        purpose: Purpose::Wrap,
         vault: [0; 16],
         key: [0; 16],
         generation: 1,
