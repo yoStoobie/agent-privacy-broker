@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [APB-14](changes/APB-14.md) � Bound synthetic vault operations to a closed suite registry and single-use sealing keys while preserving M1 framing.
+
 - [APB-13](changes/APB-13.md) · Proposed an isolated provider evaluation and offline benchmark plan for synthetic M1A fixtures.
 
 - [APB-12](changes/APB-12.md) · Added seven-day synthetic audit retention, transformed leakage checks and process-exit recovery tests.

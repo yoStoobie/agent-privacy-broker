@@ -1,5 +1,5 @@
 use super::*;
-use crate::crypto::{vectors, Envelope};
+use crate::crypto::{fresh_key, vectors, Envelope};
 use rusqlite::OpenFlags;
 use std::{fs, path::PathBuf};
 
@@ -21,11 +21,146 @@ fn published_vectors_and_encoding() -> Result<()> {
 }
 
 #[test]
+fn policy_binds_key_handles_and_preserves_m1_bytes() -> Result<()> {
+    let header = Header {
+        purpose: Purpose::Record,
+        vault: random()?,
+        key: random()?,
+        generation: 0x0102030405060708,
+    };
+    let value = marker()?;
+    let context = [random::<16>()?.as_slice(), &[2, 1]].concat();
+    let (blob, handle) = header.seal(SealKey::fresh_record(header)?, &context, &value)?;
+    assert_eq!(&blob[35..43], &[1, 2, 3, 4, 5, 6, 7, 8]);
+    let mut index = Zeroizing::new(Vec::new());
+    handle.append_record(header, &mut index)?;
+    let restored = KeyHandle::restore_record(header, &index)?;
+    assert!(header.open(&restored, &context, &blob)?.as_slice() == value);
+    let mut original = vec![1, 1, 3];
+    original.extend(header.vault);
+    original.extend(header.key);
+    original.extend(header.generation.to_be_bytes());
+    original.extend(&blob[43..55]);
+    original.extend(((value.len() + 16) as u32).to_be_bytes());
+    assert!(original == blob[..HEADER]);
+    assert!(header.open(&restored, &[], &blob).is_err());
+    for wrong in [
+        Header {
+            purpose: Purpose::Index,
+            ..header
+        },
+        Header {
+            purpose: Purpose::Wrap,
+            generation: 1,
+            ..header
+        },
+        Header {
+            vault: random()?,
+            ..header
+        },
+        Header {
+            key: random()?,
+            ..header
+        },
+        Header {
+            generation: 1,
+            ..header
+        },
+    ] {
+        assert!(wrong
+            .seal(SealKey::fresh_record(header)?, &context, &value)
+            .is_err());
+        assert!(wrong.open(&restored, &context, &blob).is_err());
+        assert!(handle.append_record(wrong, &mut index).is_err());
+        assert_eq!(index.len(), 32);
+    }
+    assert!(SealKey::fresh_record(Header {
+        generation: 0,
+        ..header
+    })
+    .is_err());
+    for purpose in [Purpose::Wrap, Purpose::Index] {
+        let other = Header {
+            purpose,
+            generation: 1,
+            ..header
+        };
+        assert!(SealKey::fresh_record(other).is_err());
+        assert!(KeyHandle::restore_record(other, &index).is_err());
+    }
+    let mut trailing = blob.clone();
+    trailing.push(0);
+    assert!(header.open(&restored, &context, &trailing).is_err());
+    Ok(())
+}
+
+#[test]
+fn disabled_and_unknown_suites_never_trigger_rewrite() -> Result<()> {
+    let mut db = Connection::open_in_memory()?;
+    let key = root()?;
+    initialize(&mut db, &key, 1)?;
+    let id = random()?;
+    let value = marker()?;
+    write(&mut db, &key, 1, id, 0, &value)?;
+    let head = manifest(&db)?;
+    let read =
+        |db: &Connection| db.query_row("SELECT data FROM records", [], |r| r.get::<_, Vec<u8>>(0));
+    let record = read(&db)?;
+    for (offset, byte) in [
+        (0, 0),
+        (0, 2),
+        (1, 0),
+        (1, 2),
+        (1, 255),
+        (2, 1),
+        (2, 4),
+        (2, 255),
+    ] {
+        for target in [true, false] {
+            let mut bad_head = head.clone();
+            let mut bad_record = record.clone();
+            if target {
+                bad_head[33 + offset] = byte;
+            } else {
+                bad_record[offset] = byte;
+            }
+            db.execute("UPDATE head SET data=?1", [&bad_head])?;
+            db.execute("UPDATE records SET data=?1", [&bad_record])?;
+            assert!(verify(&db, &key).is_err());
+            assert!(write(&mut db, &key, 2, id, 1, &value).is_err());
+            let mut backup = Connection::open_in_memory()?;
+            assert!(migrate(&mut db, &key, &mut backup).is_err());
+            assert!(manifest(&db)? == bad_head && read(&db)? == bad_record);
+            assert!(manifest(&backup).is_err());
+        }
+    }
+    db.execute("UPDATE head SET data=?1", [head])?;
+    db.execute("UPDATE records SET data=?1", [record])?;
+    verify(&db, &key)
+}
+
+#[test]
 fn password_binding_and_limits() -> Result<()> {
     let binding = random()?;
     let password = marker()?;
     let mut envelope = Envelope::create(binding, &password)?;
     envelope.unlock(binding, &password)?;
+    let encoded = envelope.encode();
+    for (offset, byte) in [
+        (0, 0),
+        (0, 2),
+        (1, 0),
+        (1, 2),
+        (1, 255),
+        (2, 2),
+        (2, 3),
+        (2, 4),
+        (42, 0),
+    ] {
+        let mut bad = encoded.clone();
+        bad[62 + offset] = byte;
+        assert!(Envelope::decode(&bad).is_err());
+    }
     assert!(envelope.unlock(random()?, &password).is_err());
     assert!(envelope.unlock(binding, &marker()?).is_err());
     envelope.master[0] ^= 1;
@@ -114,7 +249,9 @@ fn edits_rotate_keys_and_reject_stale_context() -> Result<()> {
     write(&mut db, &key, 2, id, 1, &value)?;
     let after = Index::load(&db, &key)?;
     let new: Vec<u8> = db.query_row("SELECT data FROM records", [], |r| r.get(0))?;
-    assert!(before.records[&id].key != after.records[&id].key);
+    assert!(!before.records[&id]
+        .key
+        .same_material(&after.records[&id].key));
     assert!(old[19..35] != new[19..35] && old[43..55] != new[43..55]);
     assert!(manifest(&db)?[..32] != head[..32]);
     assert_eq!(after.records[&id].generation, 2);

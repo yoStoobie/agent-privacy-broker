@@ -1,4 +1,4 @@
-use crate::crypto::{fresh_key, random, Header, Id, Key, Root, HEADER};
+use crate::crypto::{random, Header, Id, KeyHandle, Purpose, Root, SealKey, HEADER};
 use crate::{Denied, Result};
 use rusqlite::{
     backup::{Backup, StepResult},
@@ -44,7 +44,7 @@ pub fn configure(db: &Connection) -> Result<()> {
 struct Record {
     key_id: Id,
     generation: u64,
-    key: Key,
+    key: KeyHandle,
 }
 
 struct Index {
@@ -71,7 +71,7 @@ fn text(value: &[u8]) -> Result<()> {
 impl Record {
     fn header(&self, root: &Root) -> Header {
         Header {
-            purpose: 3,
+            purpose: Purpose::Record,
             vault: root.vault,
             key: self.key_id,
             generation: self.generation,
@@ -118,19 +118,15 @@ impl Index {
             data.extend(record.key_id);
             data.extend(record.generation.to_be_bytes());
             data.push(1);
-            data.extend_from_slice(&record.key[..]);
+            record.key.append_record(record.header(root), &mut data)?;
         }
         let header = Header {
-            purpose: 2,
+            purpose: Purpose::Index,
             vault: root.vault,
             key: random()?,
             generation: self.generation,
         };
-        let mut prefix = random::<32>()?.to_vec();
-        let key = header.index_key(root, &prefix)?;
-        prefix.push(self.schema);
-        let context = [root.id.as_slice(), &prefix].concat();
-        prefix.extend(header.seal(&key, &context, &data)?);
+        let prefix = header.seal_index(root, self.schema, &data)?;
         db.execute("INSERT OR REPLACE INTO head VALUES(1,?1)", [prefix])?;
         Ok(())
     }
@@ -157,14 +153,12 @@ impl Index {
             return Err(Denied);
         }
         let header = Header {
-            purpose: 2,
+            purpose: Purpose::Index,
             vault: root.vault,
             key: array(&sealed[19..35])?,
             generation,
         };
-        let key = header.index_key(root, &blob[..32])?;
-        let context = [root.id.as_slice(), &blob[..33]].concat();
-        let data = header.open(&key, &context, sealed)?;
+        let data = header.open_index(root, &blob)?;
         let count = u32::from_be_bytes(array(&data[..4])?) as usize;
         if count > MAX_ROWS
             || data.len() != 4 + count * ENTRY
@@ -190,8 +184,13 @@ impl Index {
             {
                 return Err(Denied);
             }
-            let mut key = Key::default();
-            key.copy_from_slice(&item[41..]);
+            let header = Header {
+                purpose: Purpose::Record,
+                vault: root.vault,
+                key: key_id,
+                generation: version,
+            };
+            let key = KeyHandle::restore_record(header, &item[41..])?;
             let record = Record {
                 key_id,
                 generation: version,
@@ -222,15 +221,17 @@ impl Index {
         {
             return Err(Denied);
         }
-        let entry = Record {
-            key_id: random()?,
+        let header = Header {
+            purpose: Purpose::Record,
+            vault: root.vault,
+            key: random()?,
             generation: advance(expected)?,
-            key: fresh_key()?,
         };
+        let seal_key = SealKey::fresh_record(header)?;
         if self
             .records
             .values()
-            .any(|r| r.key_id == entry.key_id || r.key == entry.key)
+            .any(|r| r.key_id == header.key || seal_key.matches(&r.key))
         {
             return Err(Denied);
         }
@@ -239,8 +240,8 @@ impl Index {
             data.extend((value.len() as u32).to_be_bytes());
         }
         data.extend_from_slice(value);
-        let blob = entry.header(root).seal(
-            &entry.key,
+        let (blob, key) = header.seal(
+            seal_key,
             &[id.as_slice(), &[self.schema, 1]].concat(),
             &data,
         )?;
@@ -248,7 +249,14 @@ impl Index {
             "INSERT OR REPLACE INTO records VALUES(?1,?2)",
             params![id, blob],
         )?;
-        self.records.insert(id, entry);
+        self.records.insert(
+            id,
+            Record {
+                key_id: header.key,
+                generation: header.generation,
+                key,
+            },
+        );
         Ok(())
     }
 }

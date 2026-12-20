@@ -63,6 +63,23 @@ Require explicit acknowledgement of permanent loss risk before enrollment. After
 
 Before storage implementation resolve canonical widths, vectors, index and record limits and benchmark resource ceilings. Runtime parameters require per-platform measurements. Changes to the reviewed design or provider scope reopen review. APB-9 may use an isolated synthetic store double in tests only. Prove exclusion from normal builds, with no runtime selector, fallback or user store access. Repeat missing, replaced, denied, timeout and lock race cases on real stores in APB-10.
 
+## APB-14 · Suite registry contract v1
+
+Proposed for synthetic review. The [registry](../../crates/vault/src/crypto.rs) is closed. The trusted operation selects one row. No database value, caller, configuration or agent selects an algorithm. An allowed prefix is only a framing check. Authenticate the complete expected header and context before accepting plaintext.
+
+| Use | Format, suite, purpose bytes | Version and key rule |
+|---|---|---|
+| Master wrap | 1, 1, 1 | Generation 1 only. Enrolled binding and approved Argon2id profile. |
+| Vault index | 1, 1, 2 | Positive snapshot generation. Derive from the bound root with fresh salt for every write. Only schemas 1 and 2. |
+| Synthetic record | 1, 1, 3 | Positive generation bounded by snapshot. Restore the expected key ID and generation from the authenticated index. Rotate both on edit. |
+| Backup and file envelopes | None | Disabled for every version. No reader, writer, agent API or automatic conversion. The existing migration safety copy preserves the vault format. |
+
+Suite 1 retains the M1 algorithms and byte layout above. The key ID and generation together identify the expected key version. Format or suite zero is disabled. All unlisted triples, including future versions, are unknown and denied. Never try a weaker algorithm or reinterpret a purpose. An incompatible input leaves the source intact. Adding a suite requires explicit review of a separate migration, rollback and restore procedure. No new schema migration is introduced.
+
+A fresh SealKey is consumed by value before encryption, even on a mismatched header or failure. Only a read handle survives success. A restored record cannot construct a sealing key from its stored bytes. Handles bind vault ID, key ID, generation and purpose and use zeroizing material. Only the trusted index writer needs the record key bytes. This does not detect rollback of an entire authenticated snapshot.
+
+APB-15 and APB-16 must treat the [ADR-011](011-provider-review.md) fixture profiles as separate purposes with no vault key access. Require TLS 1.3 with X25519MLKEM768 and authenticated peers for the agreement fixture, and pure ML-DSA-65 under its own test key and context for the signature fixture. Absence, substitution or an unknown version denies the operation. Neither profile adds a vault suite or permits negotiation to lower the minimum. Keep production transport, signing, file storage and backup disabled.
+
 ## Rollback
 
 Withdraw the proposal by reverting the documentation. If a later prototype fails validation, disable writes, retain encrypted evidence and the corresponding OS item, and restore only an authenticated, policy-compatible snapshot with owner consent. Never downgrade the reader to bypass policy.
